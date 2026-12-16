@@ -1,0 +1,66 @@
+import { EntitySchema } from 'typeorm';
+
+export default new EntitySchema({
+  name: 'Asset',
+  tableName: 'assets',
+  columns: {
+    asset_id: { type: 'bigint', primary: true, generated: 'identity', generatedIdentity: 'ALWAYS' },
+    asset_tag: { type: 'varchar', length: 60, unique: true },
+    asset_name: { type: 'varchar', length: 150 },
+    asset_type_id: { type: 'bigint' },
+    zone_id: { type: 'bigint' },
+    feeder_id: { type: 'bigint', nullable: true },
+    location_description: { type: 'varchar', length: 250 },
+    installation_date: { type: 'date', nullable: true },
+    rated_capacity: { type: 'numeric', precision: 12, scale: 2, nullable: true },
+    rating_unit: { type: 'varchar', length: 20, nullable: true },
+    condition_score: { type: 'numeric', precision: 5, scale: 2, nullable: true },
+    condition_label: { type: 'varchar', length: 30, nullable: true },
+    asset_status: { type: 'varchar', length: 20, default: 'active' },
+    notes: { type: 'text', nullable: true },
+    created_by: { type: 'bigint', nullable: true },
+    created_at: { type: 'timestamptz', default: () => 'now()' },
+    updated_at: { type: 'timestamptz', default: () => 'now()' },
+    archived_at: { type: 'timestamptz', nullable: true },
+  },
+  relations: {
+    asset_type: {
+      type: 'many-to-one',
+      target: 'AssetType',
+      nullable: false,
+      joinColumn: { name: 'asset_type_id', referencedColumnName: 'asset_type_id' },
+      onDelete: 'NO ACTION',
+    },
+    zone: {
+      type: 'many-to-one',
+      target: 'Zone',
+      nullable: false,
+      joinColumn: { name: 'zone_id', referencedColumnName: 'zone_id' },
+      onDelete: 'NO ACTION',
+    },
+    feeder: {
+      type: 'many-to-one',
+      target: 'Feeder',
+      nullable: true,
+      joinColumn: { name: 'feeder_id', referencedColumnName: 'feeder_id' },
+      onDelete: 'NO ACTION',
+    },
+    creator: {
+      type: 'many-to-one',
+      target: 'User',
+      nullable: true,
+      joinColumn: { name: 'created_by', referencedColumnName: 'user_id' },
+      onDelete: 'NO ACTION',
+    },
+  },
+  checks: [
+    { expression: `"rated_capacity" >= 0` },
+    { expression: `"condition_score" BETWEEN 0 AND 100` },
+    { expression: `"asset_status" IN ('active', 'inactive', 'under_maintenance', 'archived')` },
+  ],
+  indices: [
+    { columns: ['zone_id', 'asset_type_id'] },
+    { columns: ['feeder_id'] },
+    { columns: ['asset_status'] },
+  ],
+});
