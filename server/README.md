@@ -22,7 +22,7 @@ installation and startup migrations are disabled.
 - src/database/entities/ holds JavaScript ES modules exporting TypeORM
   EntitySchema instances. Use filenames ending in .entity.js.
 - src/database/migrations/ holds timestamped JavaScript ES module migrations.
-- src/database/seeds/ is reserved for future seeders. Nothing runs automatically.
+- src/database/seeds/ contains manually invoked seeders. Nothing runs automatically.
 
 ## Migration commands
 
@@ -43,3 +43,21 @@ Choose create or generate for each change. Replace ChangeName with a descriptive
 name without an extension. Review both up and down methods for data loss and
 test on an isolated database before applying to a shared database. Keep
 migration files in version control. Reverting can delete data.
+
+## Role seeding
+
+Run commands from server with Node.js 24.11+ and the identity migration applied.
+Only after approval, confirm DB_NAME points to the intended database and run
+`npm run seed:roles`. This command **persists** the six approved roles on the
+configured database. It prints inserted and already-existing names separately.
+PostgreSQL assigns IDs. Conflicts on role_name leave the entire existing row
+unchanged. No accounts, permissions or mappings are seeded.
+
+## Disposable database tests
+
+Run `npm run test:database` with the identity migration already applied to
+gridwatch_migration_test. The test overrides the database name in its own
+process and checks current_database() on the same connection before writes.
+No .env edits are needed. It runs the role seeder twice, checks constraint
+errors, rolls back all rows and compares table counts. PostgreSQL identity
+sequences can advance even on rollback or skipped inserts.
