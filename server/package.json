@@ -11,7 +11,9 @@
     "migration:generate": "typeorm migration:generate -d src/config/data-source.js --outputJs --esm",
     "migration:run": "typeorm migration:run -d src/config/data-source.js",
     "migration:revert": "typeorm migration:revert -d src/config/data-source.js",
-    "migration:show": "typeorm migration:show -d src/config/data-source.js"
+    "migration:show": "typeorm migration:show -d src/config/data-source.js",
+    "seed:roles": "node src/database/seeds/roles.seed.js",
+    "test:database": "node --test test/identity.database.test.js"
   },
   "keywords": [],
   "author": "",
