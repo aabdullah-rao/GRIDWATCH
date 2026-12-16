@@ -1,26 +1,39 @@
+import { once } from 'node:events';
 import app from './app.js';
 import env from './config/env.js';
-import pool from './config/db.js';
+import dataSource from './config/data-source.js';
 
-const server = app.listen(env.PORT, () => {
-  console.log(`GridWatch API running at http://localhost:${env.PORT}`);
-  console.log(`Environment: ${env.NODE_ENV}`);
-});
+const closeDatabase = async () => {
+  if (!dataSource.isInitialized) return;
 
-const shutdown = async (signal) => {
-  console.log(`${signal} received. Shutting down server...`);
-
-  server.close(async () => {
-    try {
-      await pool.end();
-      console.log('PostgreSQL pool closed.');
-      process.exit(0);
-    } catch (error) {
-      console.error('Error closing PostgreSQL pool:', error.message);
-      process.exit(1);
-    }
-  });
+  try {
+    await dataSource.destroy();
+    console.log('PostgreSQL connection closed.');
+  } catch (error) {
+    console.error('Database shutdown failed.', error.code);
+    process.exitCode = 1;
+  }
 };
 
-process.on('SIGINT', () => shutdown('SIGINT'));
-process.on('SIGTERM', () => shutdown('SIGTERM'));
+try {
+  await dataSource.initialize();
+  const server = app.listen(env.PORT);
+  await once(server, 'listening');
+  console.log(`GridWatch API running at http://localhost:${env.PORT}`);
+  console.log(`Environment: ${env.NODE_ENV}`);
+
+  let shuttingDown = false;
+  const shutdown = (signal) => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    console.log(`${signal} received. Shutting down server...`);
+    server.close(closeDatabase);
+  };
+
+  process.on('SIGINT', shutdown);
+  process.on('SIGTERM', shutdown);
+} catch (error) {
+  console.error('GridWatch startup failed.', error.code ?? error.name);
+  process.exitCode = 1;
+  await closeDatabase();
+}
