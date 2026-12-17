@@ -190,9 +190,8 @@ actor, status and revision overrides) return 400.
    Roll back all changes and throw on failure.
 
 Confirm the separate endpoint and accepted fields with the team. No category
-is defined. Before routing, either disallow classification via generic status
-updates or enforce identical permission and transaction requirements there.
-Otherwise a caller could bypass classification checks. Example 200
+is defined. Generic status updates cannot classify an outage. Use the
+classification handler so its permission and transaction checks run. Example 200
 
 ```json
 {"success":true,"message":"Outage classified.","data":{"from_status":"Under Review","to_status":"Classified"}}
@@ -296,7 +295,10 @@ status, timestamp and concurrency token are ignored. Example 200 after commit
    status. A missing token stops the write.
 3. Require `authorizeTransition(user, id, status, target)` to return true
    for this outage and transition. Otherwise return 403 without state data.
-4. Use `prepareStatusChange` with the stored status, requested target,
+4. Reject the restricted pairs below with 403 even if general authorization
+   succeeds. Only the dedicated classification handler can select its own
+   classification path. A request body cannot enable it.
+5. Use `prepareStatusChange` with the stored status, requested target,
    authenticated actor and optional reason. Invalid transitions and non-string,
    non-null reasons return 400. Blank reasons become null. The current status
    rules have no mandatory reason. The separate crew assignment validator
@@ -343,6 +345,25 @@ these exact pairs. They do not grant permission to perform an action.
 | Restored | Closed |
 
 Closed and Cancelled have no outgoing transitions in the validator.
+
+### Transitions blocked by the generic status controller
+
+The shared validator still describes valid workflow steps. The generic
+handler checks the stored starting state and requested destination together
+before calling persistence. A blocked request writes neither status nor history.
+
+| From | To | Required operation |
+| --- | --- | --- |
+| Under Review | Classified | Dedicated classification |
+| Awaiting Crew | Crew Assigned | Initial assignment or reassignment after rejection |
+| Crew Assigned | Awaiting Crew | Dedicated rejection with reason and coverage decision |
+| Repair In Progress | Pending Restoration Approval | Submission, currently unavailable |
+| Pending Restoration Approval | Repair In Progress | Supervisor rejection, currently unavailable |
+| Pending Restoration Approval | Restored | Independent supervisor approval, currently unavailable |
+| Restored | Closed | Closure, currently unavailable |
+
+For example, Classified → Awaiting Crew still goes through the regular
+authorization, validation and commit checks.
 
 ## Retrieve status history
 
@@ -422,8 +443,7 @@ and unconfirmed outcomes go to error middleware.
 The inspected schema lacks crew and assignment entities. Confirm the API
 path, identifier formats, initial status, role and eligibility policies,
 cardinality, active duplicate definition and database transaction strategy.
-Before enabling routes, ensure the general status handler cannot set
-Crew Assigned independently of the required assignment transaction.
+The general status handler blocks assignment and return after rejection.
 Database rollback and concurrency require integration tests.
 
 ## Accept a crew assignment
@@ -562,8 +582,15 @@ Awaiting Crew → Crew Assigned transition. It never repeats rejection.
 
 Confirm the route, canonical ID formats, different-crew and single-replacement
 rules, eligibility, active coverage policy and how replacement links are
-stored. Prevent initial assignment from bypassing reassignment permissions
-when wiring routes. Verify preservation and concurrent inserts against the
+stored. Initial assignment rejects a replacement path ID and refuses a
+known rejected `previous` assignment. Only the reassignment read currently
+guarantees that previous record. An ordinary initial read with no previous
+record cannot distinguish a first assignment from an omitted rejection.
+Before enabling routes, confirm which rejections require replacement.
+Naqeeb's persistence implementation must check that rule against stored
+history during the initial read and again inside the write transaction.
+Abdullah's authorization must distinguish initial and replacement access.
+Verify preservation and concurrent inserts against the
 database before production use.
 
 ## Retrieve crew assignment history
@@ -863,12 +890,13 @@ decision and revision. It delegates the status and history write together.
 | Pending Restoration Approval → Repair In Progress | Confirm who may reject, whether a reason is required, how to preserve the decision and what allows resubmission. |
 | Restored → Closed | Confirm who may close, what evidence is required and how final closure is recorded. |
 
-The generic handler accepts a client-selected target. If its injected
-authorization grants a transition, it has no independent readiness check
-or submitter comparison. Before exposing any route, deny these transitions
-through the generic path unless it enforces the same checks and transaction
-as the approved workflow. A direct jump from repair to Restored is already
-invalid, but two successive permitted requests could bypass independent review.
+The generic handler now blocks all four restoration steps, including
+approval by the submitter. No dedicated restoration handler exists yet.
+Keep these steps blocked until the team confirms readiness and closure
+rules, Naqeeb provides transactional storage for the submission and
+decision history, and Abdullah provides verified identities and scoped
+permissions. A future approval handler must compare the verified approver
+with the persisted submitter and deny self-approval.
 
 Confirm whether status history alone identifies each submission or whether
 another approved record is needed. The persistence contract must preserve

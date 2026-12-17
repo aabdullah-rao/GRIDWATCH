@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { rejectCrewAssignmentController } from '../src/modules/outages/controllers/crew-assignment.controller.js';
 import {
   createOutageController,
   classifyOutageController,
@@ -629,14 +630,63 @@ test('missing outage stops status change before authorization or write', async (
   assert.equal(f.commitStatusChange.mock.callCount(), 0);
 });
 
+for (const [status, target] of [
+  ['Under Review', 'Classified'],
+  ['Awaiting Crew', 'Crew Assigned'],
+  ['Crew Assigned', 'Awaiting Crew'],
+  ['Repair In Progress', 'Pending Restoration Approval'],
+  ['Pending Restoration Approval', 'Repair In Progress'],
+  ['Pending Restoration Approval', 'Restored'],
+  ['Restored', 'Closed'],
+]) {
+  test('generic status blocks ' + status + ' to ' + target + ' even with permission', async (t) => {
+    const f = statusFixture(t, { readStatus: async () => ({ status, token }) });
+    await f.run({ user, params, body: { from_status: 'Reported', to_status: target, acted_by: 999 } });
+    assert.deepEqual(f.authorizeTransition.mock.calls[0].arguments, [user, params.outageId, status, target]);
+    assert.equal(f.res.statusCode, 403);
+    assert.equal(f.res.body.data, null);
+    assert.equal(f.commitStatusChange.mock.callCount(), 0);
+  });
+}
+
+for (const [status, target] of [
+  ['Classified', 'Awaiting Crew'],
+  ['Response In Progress', 'Repair In Progress'],
+]) {
+  test('generic status still permits authorized ' + status + ' to ' + target, async (t) => {
+    const f = statusFixture(t, { readStatus: async () => ({ status, token }) });
+    await f.run({ user, params, body: { to_status: target } });
+    assert.equal(f.res.statusCode, 200);
+    assert.equal(f.commitStatusChange.mock.callCount(), 1);
+  });
+}
+
 test('crew rejection allows returning to Awaiting Crew and cannot cancel the outage', async (t) => {
   const f = statusFixture(t, { readStatus: async () => ({ status: 'Crew Assigned', token }) });
   await f.run({ user, params, body: { to_status: 'Cancelled' } });
   assert.equal(f.res.statusCode, 400);
   assert.equal(f.commitStatusChange.mock.callCount(), 0);
-  await f.run({ user, params, body: { to_status: 'Awaiting Crew' } });
-  assert.equal(f.res.statusCode, 200);
-  assert.equal(f.commitStatusChange.mock.calls[0].arguments[2].to_status, 'Awaiting Crew');
+  // The valid return must record the rejection and outage change together.
+  const commitRejection = t.mock.fn(async () => 'committed');
+  const handler = rejectCrewAssignmentController({
+    isValidId,
+    isValidAssignmentId: id => id === 'previous',
+    authorizeRejection: async () => ({ allowed: true, scope }),
+    readRejection: async () => ({
+      ...params, assignmentId: 'previous', status: 'Pending', token,
+      outageStatus: 'Crew Assigned', returnToAwaitingCrew: true,
+    }),
+    commitRejection,
+  });
+  const res = makeResponse();
+  await handler({
+    user, params: { ...params, assignmentId: 'previous' }, body: { rejection_reason: 'Unsafe site' },
+  }, res, assert.fail);
+  assert.equal(res.statusCode, 200);
+  assert.equal(commitRejection.mock.callCount(), 1);
+  const [, , , rejection, change] = commitRejection.mock.calls[0].arguments;
+  assert.equal(rejection.to_status, 'Rejected');
+  assert.equal(change.to_status, 'Awaiting Crew');
 });
 
 test('status conflict returns 409 without retrying a stale change', async (t) => {

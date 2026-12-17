@@ -36,6 +36,9 @@ function assignmentController({
       }
 
       const previousId = req.params.assignmentId;
+      if (!reassign && previousId !== undefined) {
+        return reject(res, 400, 'Use reassignment to replace an assignment.');
+      }
       if (reassign && !(await validAssignmentId(previousId, isValidAssignmentId))) {
         return reject(res, 400, 'Invalid assignment identifier.');
       }
@@ -69,6 +72,10 @@ function assignmentController({
         throw new Error('Incomplete assignment snapshot.');
       }
 
+      // A known rejection must go through the replacement checks and transaction.
+      if (!reassign && snapshot.previous?.status === 'Rejected') {
+        return reject(res, 409, 'Use reassignment for a rejected assignment.');
+      }
       if (reassign) {
         const previous = snapshot.previous;
         if (!previous || previous.outageId !== id || previous.assignmentId !== previousId) {

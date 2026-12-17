@@ -543,6 +543,7 @@ for (const [label, input, status] of [
   ['missing authentication', { user: undefined }, 401],
   ['invalid outage ID', { params: { outageId: 'bad' } }, 400],
   ['invalid crew ID', { body: { crew_id: 'bad' } }, 400],
+  ['replacement path', { params: { outageId, assignmentId } }, 400],
   ['missing crew ID', { body: {} }, 400],
   ['assigner spoofing', { body: { ...request.body, assigned_by: 999 } }, 400],
   ['client assignment status', { body: { ...request.body, status: 'Accepted' } }, 400],
@@ -575,6 +576,7 @@ for (const [label, fields, status] of [
   ['missing crew', { crewExists: false }, 404],
   ['invalid persisted status', { status: 'Classified' }, 400],
   ['duplicate active assignment', { duplicate: true }, 409],
+  ['known previous rejection', { previous }, 409],
 ]) {
   test('initial assignment prevents writes for ' + label, async (t) => {
     const f = fixture(t, { read: async () => ({ ...snapshot, ...fields }) });

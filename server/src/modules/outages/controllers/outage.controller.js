@@ -157,6 +157,17 @@ export const updateOutagePrioritySeverityController = ({
 
 const classificationFields = new Set(['reason', 'priority', 'severity']);
 
+// These valid transitions need more than a status and history write.
+const restrictedTransitions = [
+  ['Under Review', 'Classified'],
+  ['Awaiting Crew', 'Crew Assigned'],
+  ['Crew Assigned', 'Awaiting Crew'],
+  ['Repair In Progress', 'Pending Restoration Approval'],
+  ['Pending Restoration Approval', 'Repair In Progress'],
+  ['Pending Restoration Approval', 'Restored'],
+  ['Restored', 'Closed'],
+];
+
 const transitionController = ({
   isValidId, readStatus, authorizeTransition, commitStatusChange,
   authorizeClassification, commitClassification,
@@ -196,6 +207,14 @@ const transitionController = ({
       ? await authorizeClassification(req.user, id, status, target, assessment)
       : await authorizeTransition(req.user, id, status, target);
     if (allowed !== true) return reject(res, 403, 'Access denied.');
+
+    if (!classification) {
+      for (const [from, to] of restrictedTransitions) {
+        if (status === from && target === to) {
+          return reject(res, 403, 'This transition requires a dedicated workflow.');
+        }
+      }
+    }
 
     const prepared = prepareStatusChange(status, target, actor, req.body?.reason);
     if (!prepared.success) return reject(res, 400, prepared.errors.join(' '));
