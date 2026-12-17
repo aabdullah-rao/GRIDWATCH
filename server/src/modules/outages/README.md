@@ -911,3 +911,61 @@ decision when approval triggers the transition. It cannot establish when
 power returned. Confirm who reports the physical event, how its time is
 verified and stored, and which time applies to SLA calculations.
 Neither the restoration estimate nor repair completion supplies that fact.
+
+## SLA deadline calculation and evaluation
+
+`services/sla.service.js` calculates elapsed time and compares two instants.
+Both functions use supplied values only. The examples use fictional timings.
+
+```js
+const result = calculateSlaDeadline('2026-05-01T15:00:00+05:00', 15);
+// result.data.deadline is '2026-05-01T10:15:00.000Z'
+
+const check = evaluateSlaDeadline(result.data.deadline, '2026-05-01T10:15:01Z');
+// check.data.exceeded is true
+```
+
+- `calculateSlaDeadline(startAt, targetMinutes)` adds elapsed minutes to the
+  start and returns a UTC ISO timestamp. Supply a positive finite number.
+  Fractional minutes must represent whole milliseconds. Durations below one
+  millisecond, unsafe integer results and deadlines outside UTC years 0000–9999 fail.
+- `evaluateSlaDeadline(deadlineAt, evaluatedAt)` returns a boolean in
+  `data.exceeded`. Before or exactly at the deadline returns false. Only a
+  later instant returns true. This boundary applies solely to the helper.
+  It does not trigger escalation or determine the SLA lifecycle state.
+- Use valid ISO calendar strings with a four-digit year, `T`, hours and
+  minutes, and either `Z` or an explicit offset such as `+05:00`. Seconds
+  are optional and may include one to three fractional digits.
+  Missing timestamps, local times without offsets and impossible dates fail.
+- Check `success` before reading `data`. Invalid input returns
+  `success: false`, an `errors` array and `data: null`.
+
+### Millisecond precision
+
+JavaScript calculates `0.0021 * 60000` as `125.99999999999999`. Passing this
+straight to Date at the Unix epoch would lose a millisecond. The helper checks
+the distance to the nearest whole millisecond before adding the duration to
+the start. It accepts conversion noise up to `Number.EPSILON * rawMs`, capped
+at 0.000001 ms (one nanosecond). For example, 0.0021 minutes adds exactly
+126 ms. A duration of 1.5 ms fails validation instead of being rounded.
+
+The supported range is **1 millisecond through 32,768 minutes**, inclusive,
+in whole milliseconds. At very large values, multiplying by 60,000 can erase
+a fractional millisecond before validation sees it. The helper checks the
+minute limit first. At 32,768 minutes (2^15), the product is 1,966,080,000 ms.
+Multiplying that by `Number.EPSILON` gives about 0.000000437 ms, less than
+half the one-nanosecond tolerance cap. This leaves room for rounding error.
+The helper cannot recover digits already lost when an input became a JavaScript
+Number. This conservative range is a technical constraint only. It sets no
+production SLA targets or escalation rules.
+
+The team guide §2C and phase 6 assign operational SLA work to Hadia.
+Project Requirements and Scope §13 (p. 29) requires configurable deadlines.
+The Database and ERD design §§5.49–5.51 (pp. 32–33) proposes minute-based
+targets, tracking and escalation. Timing decisions remain open in Requirements
+§23 (p. 41), System Analysis and Design §16 (p. 65) and Database §13 (p. 46).
+
+Confirm targets per priority, start and stop events, working hours, holidays,
+pause/resume rules, escalation thresholds and recipients before integration.
+Production policy storage, monitoring, authorization and notification delivery
+remain pending. These helpers read no records and change no outage status.
