@@ -1048,3 +1048,41 @@ This helper grants no permission to work. Production integration must select
 the applicable template, verify the work order, permit validity, approval and
 actor access, and recheck stored responses during activation. Checklist
 contents, expiry rules, persistence and auditing remain separate dependencies.
+
+## Shift handover validation
+
+The Team Work Distribution Guide §2C and phase 6 assign handover workflows
+to Hadia. Project Requirements and Scope §4.1 K (p. 10) covers ongoing work,
+pending outages, incomplete work orders, operational notes and history.
+System Analysis and Design UC-11 (p. 28), §4.11 (p. 37) and §5.7 (p. 44)
+describe the two steps.
+
+| Transition | Responsibility |
+| --- | --- |
+| Draft → Submitted | An authorized outgoing shift member records pending work and submits it. |
+| Submitted → Acknowledged | An authorized incoming shift member reviews the information and confirms receipt. |
+
+`validators/shift-handover.validator.js` returns an empty error array for
+valid inputs. Status names are case-sensitive. No step can be skipped,
+repeated or reversed.
+
+```js
+validateShiftHandoverTransition('Draft', 'Submitted'); // []
+validateShiftHandoverTransition('Draft', 'Acknowledged'); // transition error
+validateShiftReferences(1, '2'); // []
+validateShiftReferences(1, '1'); // same shift error
+```
+
+Database and ERD §§5.52–5.54 (pp. 33–34) propose distinct, non-null
+`outgoing_shift_id` and `incoming_shift_id` references. The helper accepts
+safe integer numbers or canonical signed BIGINT decimal strings without
+spaces, leading zeros or a plus sign. Use strings for large IDs. This local
+format check cannot establish that a shift exists or is eligible.
+
+The design allows nullable notes and separate links to outages and work
+orders. Confirm required submission details, minimum linked records and who
+may acknowledge before enforcing additional rules. The validators do not
+schedule shifts or verify identity, permissions, membership or linked records.
+Integration must check those conditions and the stored status, derive actors
+from authenticated context, prevent unauthorized edits after submission,
+show pending acknowledgement and preserve handover history.
