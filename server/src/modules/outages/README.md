@@ -1,8 +1,9 @@
 # GRIDWATCH outage management API
 
-**Frontend integration draft for Rabbia. No outage routes are mounted.**
-All paths, wire formats and role assignments require team approval. Examples
-show proposed JSON for UI development. They do not define database columns.
+**17 prepared controllers. No production routes are mounted.** The handlers
+run in isolated tests with injected dependencies. Methods, paths, role grants
+and final wire formats are provisional. The examples show controller behaviour
+with sample adapter outputs. They make no promise of a live server or schema.
 
 ## Implementation and access
 
@@ -12,7 +13,9 @@ Registration, listing, detail, classification, assessment, affected resource ass
 status update and history controllers are implemented and unit tested
 with injected dependencies. Production persistence is pending.
 [prepareStatusChange](services/outage-status.service.js) prepares history
-entries for the persistence adapter. All eight handlers remain unmounted.
+entries for the persistence adapter. The other nine operations are in the
+[crew](controllers/crew-assignment.controller.js) and
+[diagnosis](controllers/diagnosis.controller.js) controllers.
 
 Every operation below requires a verified user. Abdullah's authentication
 transport and identity contract are pending. All controllers provisionally read
@@ -21,27 +24,120 @@ transport and identity contract are pending. All controllers provisionally read
 outage access matrix. **Pending** means the team must approve allowed roles
 and record visibility for that operation. No role has implied access.
 
-| Operation | Authentication | Allowed roles |
-| --- | --- | --- |
-| Register | Required | Pending |
-| List | Required | Pending |
-| Details | Required | Pending |
-| Classify | Required | Pending |
-| Priority and severity | Required | Pending |
-| Associate affected resources | Required | Pending |
-| Change status | Required | Pending |
-| Read history | Required | Pending |
-| Assign crew | Required | Pending |
-| Accept assignment | Required | Pending |
-| Reject assignment | Required | Pending |
-| Reassign crew | Required | Pending |
-| Read assignment history | Required | Pending |
-| Record diagnosis | Required | Pending |
-| Record repair activity | Required | Pending |
-| Update root-cause category | Required | Pending |
-| Read diagnosis and repair history | Required | Pending |
+## Rabbia — request and response guide
 
-## Integration review
+Each link opens the operation's path template, body, success JSON, errors
+and dependency contract. The request column supplies a concrete example
+using outage 21, assignment 8, diagnosis 12 and zone 4. Substitute authorized
+references from the backend. Examples are independent scenarios. Use the
+linked example body unless the row says **none**. No query keys are defined.
+
+Actors are workflow intentions from SAD UC-02–05 and §§5.2–5.3. They do
+not resolve the broader access matrix in §3 or confer permissions. **Pending**
+means no endpoint-specific role grant is agreed. **Any** means no fixed
+current status check in this controller. Record authorization still applies.
+
+| Operation and body | Example request | Intended actor | Required stored state | Success | 409 conflict |
+| --- | --- | --- | --- | --- | --- |
+| [Register](#register-an-outage) · report | `POST /api/outages` | Consumer-Service Agent | New record | 201 | None defined |
+| [List](#list-outages) · none | `GET /api/outages` | Pending, scoped reader | Any | 200 | None |
+| [Details](#get-outage-details) · none | `GET /api/outages/21` | Pending, scoped reader | Any | 200 | None |
+| [Classify](#classify-an-outage) · optional reason and assessment | `POST /api/outages/21/classification` | Dispatcher | Under Review | 200 | Stale revision |
+| [Assessment](#update-priority-and-severity) · both values | `PATCH /api/outages/21/priority-severity` | Pending, assessment editor | Any | 200 | Stale revision |
+| [Link resource](#associate-affected-service-areas-zones-and-assets) · none | `POST /api/outages/21/affected/zones/4` | Pending, authorized for both records | Any | 200 | Duplicate or stale |
+| [Status](#update-outage-status) · target and optional reason | `PATCH /api/outages/21/status` | Depends on step below | Valid source, e.g. Reported | 200 | Stale or unaccepted assignment on field step |
+| [Status history](#retrieve-status-history) · none | `GET /api/outages/21/status-history` | Pending, history reader | Any | 200 | None |
+| [Assign](#initial-crew-assignment) · crew ID | `POST /api/outages/21/crew-assignments` | Dispatcher | Awaiting Crew | 201 | Duplicate, known rejection or stale |
+| [Accept](#accept-a-crew-assignment) · none | `POST /api/outages/21/crew-assignments/8/accept` | Authorized assigned member or leader | Assignment Pending | 200 | Already accepted or stale |
+| [Reject](#reject-a-crew-assignment) · reason | `POST /api/outages/21/crew-assignments/8/reject` | Authorized assigned member or leader | Assignment Pending, outage Crew Assigned if returning to queue | 200 | Already rejected or stale |
+| [Reassign](#reassign-a-rejected-assignment) · replacement crew ID | `POST /api/outages/21/crew-assignments/8/reassign` | Dispatcher | Awaiting Crew and prior Rejected | 201 | Replaced, duplicate or stale |
+| [Assignment history](#retrieve-crew-assignment-history) · none | `GET /api/outages/21/crew-assignments/history` | Pending, history reader | Any | 200 | None |
+| [Diagnosis](#record-a-diagnosis) · findings | `POST /api/outages/21/crew-assignments/8/diagnoses` | Authorized assigned technician | Assignment Accepted | 201 | Unaccepted or stale |
+| [Repair](#record-repair-activity) · activity | `POST /api/outages/21/crew-assignments/8/diagnoses/12/repair-activities` | Authorized assigned technician | Assignment Accepted | 201 | Unaccepted or stale |
+| [Root cause](#set-or-update-a-root-cause-category) · category ID | `PATCH /api/outages/21/crew-assignments/8/diagnoses/12/root-cause` | Authorized assigned technician | Assignment Accepted | 200 | Unaccepted or stale |
+| [Diagnosis and repair history](#retrieve-diagnosis-and-repair-history) · none | `GET /api/outages/21/crew-assignments/8/diagnoses` | Pending, history reader | Any linked pair | 200 | None |
+
+For generic status changes the proposed actors are the agent for New → Reported,
+the dispatcher for Reported → Under Review and Classified → Awaiting Crew,
+an authorized dispatcher or supervisor for Under Review → Cancelled, the
+authorized crew member or leader for starting response and the authorized
+technician for starting repair. See the [seven blocked pairs](#transitions-blocked-by-the-generic-status-controller).
+Never offer those as generic updates. Assignment states are `Pending`,
+`Accepted`, `Rejected`, `Withdrawn` and `Completed`. No withdraw or complete
+handler exists. Acceptance does not start field response.
+
+**Frontend integration gap.** Assignment creation returns crew ID and state,
+and diagnosis creation returns a diagnosis timestamp. Neither returns its
+new record ID. Agree on how the UI obtains these references before linking
+follow-up actions. Never infer IDs from timestamps or array order. Treat
+empty history as a successful read, refresh on conflict and do not retry
+writes blindly. Keep the UI disconnected until protected routes are available.
+
+## Integration handover
+
+### Naqeeb — scoped reads and transactions
+
+Use each operation's named adapter signatures below. They describe values
+passed between JavaScript functions, not required column names. Return path
+IDs as matching strings. Read the stored state, relationships and opaque
+revision together. A token must detect intervening changes even if the state
+later returns to its original value. Use the same authorization scope when
+reading and writing.
+
+- Registration alone calls `persistOutage(preparedData)` and returns its
+  resolved value directly. The adapter must throw on failure and return only
+  safe saved fields on success. Agree on a unique reference, initial history
+  and affected links in the creation transaction. The current report input
+  has no zone or asset IDs. Separate link requests cannot guarantee atomic
+  registration with affected records.
+- For revision-based writes recheck access, record links, current state and
+  revision within the transaction. Roll back on failure. Return `committed`
+  only after success, `conflict` for stale state and `duplicate` only where
+  the operation below handles it. Keep status and matching history together.
+  Include new assignment history on both initial and replacement writes.
+  Check prior rejections even when the initial snapshot omits `previous`.
+- For field steps return the caller's exact assignment in the outage snapshot.
+  For diagnosis, repair and root-cause writes return `assignmentStatus`
+  alongside the matching IDs and token. Cover assignment revision changes,
+  including withdrawal, in each write. See [field prerequisites](#accepted-assignment-before-field-work).
+- Future restoration storage must identify each submission and preserve
+  its submitter through rejection, retry and resubmission. Verify the same
+  pending request at decision time. Keep physical restoration, action history
+  and approval times separate. No restoration write adapter exists yet.
+- Confirm outage–zone/asset links, diagnosis–assignment linkage, repair
+  cardinality, work-order links to materials and permits, template responses,
+  outgoing/incoming shifts and linked pending records. Test rollback, duplicate
+  races and concurrent changes with real adapters before mounting routes.
+
+### Abdullah — identity, permission and audit
+
+- Authenticate before every handler. Supply a verified, nonblank `req.user.id`
+  and the trusted user context. Protect registration explicitly because its
+  controller only checks identity. Agree on public versus internal identifiers.
+- Status and classification checks require literal `true`. Field steps
+  additionally require `authorizeFieldAssignment(user, id, assignmentId, target)`.
+  Other scoped operations require `{ allowed: true, scope }` with non-null
+  scope. Readers also require `project`. Restrict both rows and fields,
+  including free-text reasons and technician or customer information.
+- Check actual membership, eligibility, current assignment, applicable safety
+  conditions and the requested action. Distinguish replacement from initial
+  access. An accepted assignment on its own grants no permission.
+- Agree how to audit authenticated actor, record, action, transition, time,
+  required reason and approval reference for sensitive writes. Workflow
+  history and security audit have separate purposes. No shared audit hook
+  is wired here. Recheck approval separation using the stored submitter.
+
+### Entire team — decisions before production
+
+Confirm route names, role grants, auth transport, ID discovery, read projections,
+pagination, error conventions and timezones with Rabbia. Resolve crew leader
+versus member access, active crew cardinality, rejection coverage and replacement
+policy. Decide whether arrival is recorded independently, what repair evidence
+is mandatory, how temporary restoration works and who may close an outage.
+Agree on safety applicability, expiry, shift acknowledgement, material usage
+links, SLA clock rules and notification recipients before enabling those flows.
+The following table covers the eight outage operations. Crew and diagnosis
+sections below give their own readiness checks.
 
 | Operation | Required before production |
 | --- | --- |
@@ -67,14 +163,22 @@ and response key need schema approval. For each item request the server
 should resolve the outage and check access. No query parameters are defined
 unless listed. All operations depend on verified identity and authorization.
 
-All operations can return 401 for missing authentication, 403 for denied
-access and 500 for unexpected failures. Item requests can also return 400
-for malformed identifiers and 404 for missing outages. Additional cases
-appear below. Registration implements 401 and validation 400. All read
-handlers implement 401, 400 and 403. Detail and history also implement 404.
-Classification, assessment, association and status handlers implement 400,
-401, 403, 404 and 409. Unexpected errors go to the existing error middleware.
-Read the HTTP status and display `message`. Example registration error (400)
+These responses apply across the request guide. Exact handler messages
+include the examples below. Unexpected exceptions and unconfirmed revision
+writes go to `next(error)`. The final middleware response is not specified here.
+
+| HTTP | When | Example message |
+| --- | --- | --- |
+| 400 | Invalid ID, body, unsupported parameters or invalid step | `Invalid outage identifier.` |
+| 401 | Missing authenticated identity on any operation | `Authentication required.` |
+| 403 | Denied or incomplete grant on operations other than registration | `Access denied.` |
+| 403 | Generic update attempts a restricted step | `This transition requires a dedicated workflow.` |
+| 404 | Missing or mismatched linked records on item operations | `Assignment not found for this outage.` |
+| 409 | See the operation's conflict column | `An accepted assignment is required.` |
+
+Registration itself implements only 400 and 401 errors. List has no 404.
+Read handlers have no conflict response. Display the returned `message`.
+Example registration error (400) with other required values valid
 
 ```json
 {"success":false,"message":"description is required.","data":null}
@@ -452,8 +556,8 @@ Example 201 after a confirmed commit
   the body. Query parameters, assigner overrides, client statuses and
   invalid references return 400. Use injected `isValidId` and `isValidCrewId`.
 - The assignment validator and tests support Pending. The factory requires
-  explicit server configuration of `initialStatus: 'Pending'` because the
-  team has yet to confirm the initial state. `prepareCrewAssignment` uses
+   explicit server configuration of `initialStatus: 'Pending'` as described
+   in SAD UC-03. `prepareCrewAssignment` uses
   the authenticated ID. `prepareStatusChange` uses the same actor and the
   stored state for Awaiting Crew → Crew Assigned (400 for invalid transitions).
 - `authorizeAssignment(user, outageId, crewId)` must authorize the specific
@@ -631,7 +735,8 @@ database before production use.
 
 ## Retrieve crew assignment history
 
-Proposed read-only endpoint for all visible assignments of one outage.
+Proposed `GET /api/outages/:outageId/crew-assignments/history` reads all
+visible assignment events for one outage.
 The outage ID is the only path parameter. Example authenticated request
 with an illustrative ID (authentication transport pending)
 
@@ -683,7 +788,7 @@ No production routes are mounted.
 
 | Operation | Controller behaviour | Integration decision |
 | --- | --- | --- |
-| Initial assignment | Creates a Pending assignment and requests Crew Assigned | Confirm initial state, eligibility and active duplicate rules |
+| Initial assignment | Creates a Pending assignment and requests Crew Assigned | Enable Pending explicitly and confirm eligibility and active duplicate rules |
 | Acceptance | Records Pending → Accepted and preserves outage state | Confirm authorized actors and membership checks |
 | Rejection | Records the reason and conditionally requests Awaiting Crew | Approve the coverage policy |
 | Reassignment | Creates a replacement while preserving prior rejection | Confirm replacement policy and linkage |
@@ -728,7 +833,7 @@ Example 201 after commit
    permission for the specific pair and return explicit approval and a
    non-null scope (403 otherwise). `readDiagnosisContext(outageId, assignmentId, scope)`
    must verify both records and their relationship. Return matching string
-   IDs and an opaque revision token or null. Missing or mismatched pairs
+   IDs, `assignmentStatus` and an opaque revision token or null. Missing or mismatched pairs
    return the same 404.
 4. `validateCategories(faultCategory, rootCauseCategoryId, scope)` must
    return true under the approved category rules. The optional
@@ -777,7 +882,7 @@ Example 201 after commit
    (403 otherwise). The target contains the three path identifiers.
 3. `readRepairContext(target, scope)` verifies all three records and their
    relationships. Return null for a missing record. Missing or mismatched
-   records return 404. A matching result supplies the three IDs, a revision
+   records return 404. A matching result supplies the three IDs, `assignmentStatus`, a revision
    token, stored diagnosis details and fault category for validation.
 4. The existing diagnosis service trims the description and validates
    timestamps. Require a nonblank string for `repair_activity`. Both times
@@ -828,7 +933,7 @@ Example 200 after confirmed persistence
 2. `authorizeRootCause(user, target)` must explicitly grant the technician
    access to this outage, assignment and diagnosis with a scope (403).
    `readRootCauseContext(target, scope)` checks their relationship and
-   returns the matching IDs, stored fault category and revision token.
+   returns the matching IDs, `assignmentStatus`, stored fault category and revision token.
    Missing or mismatched records return 404.
 3. Reuse `validateCategories(storedFaultCategory, categoryId, scope)`
    from diagnosis creation. It must verify the reference format, existence
@@ -850,8 +955,9 @@ against the database when available.
 
 Outage detail returns a projected outage. Status and assignment history
 return transitions. None defines a collection of diagnoses and repairs.
-The unmounted `getDiagnosisHistoryController` proposes GET on the existing
-diagnosis collection. Example request with illustrative IDs and no body or
+The unmounted `getDiagnosisHistoryController` proposes
+`GET /api/outages/:outageId/crew-assignments/:assignmentId/diagnoses`.
+Example request with illustrative IDs and no body or
 query parameters (authentication transport pending)
 
 ```http
@@ -907,10 +1013,27 @@ root-cause reference format, ordering and pagination before integration.
 Diagnosis recording accepts optional `arrived_at` and defaults missing
 `diagnosed_at` to server time. No independent arrival operation or rule
 for arrival relative to diagnosis is defined. Registration accepts
-`estimated_restoration_at`. Status history records `acted_at` for the
-transition to Restored. Confirm whether that action represents the actual
-service restoration time or whether technicians must report it separately.
+`estimated_restoration_at`. The action time for a future approval records
+the decision. Actual restoration needs a separately verified event time.
 Repair completion alone does not establish restoration.
+
+## Supporting components and integration limits
+
+The following functions run inside the backend. They expose no HTTP endpoints.
+Validators return an array of errors, empty on valid input. Services return
+`{ success, errors, data }` with null data on failure. The [accepted assignment
+checks](#accepted-assignment-before-field-work) already run in five controller
+paths. Passing them permits further validation only.
+
+| Component | Inputs | Result and boundary |
+| --- | --- | --- |
+| [Restoration](#restoration-workflow-validation) | Stored outage status, verified actor and step-specific evidence | Checks submission, independent approval, rejection or closure. No state change |
+| [Actual restoration time](#restoration-workflow-validation) | Supplied physical event timestamp | Format and calendar validation only |
+| [SLA](#sla-deadline-calculation-and-evaluation) | Start and supplied minutes, or deadline and evaluation time | UTC deadline or exceeded flag. No monitoring |
+| [Permit](#safety-permit-transition-validation) | Current and next status, reason for rejection | Checks the sequence only. No activation |
+| [Checklist](#safety-checklist-completion) | Trusted template items and scoped responses | Checks required completion. No clearance |
+| [Handover](#shift-handover-validation) | Status pair or outgoing and incoming IDs | Checks sequence or references. No membership lookup |
+| [Assignment notification](#in-app-notification-preparation) | Event, trusted recipient and outage ID | Prepared message only. No delivery |
 
 ## Restoration workflow validation
 
