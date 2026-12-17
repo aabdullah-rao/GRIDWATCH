@@ -1,0 +1,885 @@
+# GRIDWATCH outage management API
+
+**Frontend integration draft for Rabbia. No outage routes are mounted.**
+All paths, wire formats and role assignments require team approval. Examples
+show proposed JSON for UI development. They do not define database columns.
+
+## Implementation and access
+
+The [registration controller](controllers/outage.controller.js) calls
+[prepareOutageData](services/outage.service.js) and an injected save operation.
+Registration, listing, detail, classification, assessment, affected resource association,
+status update and history controllers are implemented and unit tested
+with injected dependencies. Production persistence is pending.
+[prepareStatusChange](services/outage-status.service.js) prepares history
+entries for the persistence adapter. All eight handlers remain unmounted.
+
+Every operation below requires a verified user. Abdullah's authentication
+transport and identity contract are pending. All controllers provisionally read
+`req.user.id`. Never send reporter or actor identity in JSON. The
+[role seed](../../database/seeds/roles.seed.js) defines roles without an
+outage access matrix. **Pending** means the team must approve allowed roles
+and record visibility for that operation. No role has implied access.
+
+| Operation | Authentication | Allowed roles |
+| --- | --- | --- |
+| Register | Required | Pending |
+| List | Required | Pending |
+| Details | Required | Pending |
+| Classify | Required | Pending |
+| Priority and severity | Required | Pending |
+| Associate affected resources | Required | Pending |
+| Change status | Required | Pending |
+| Read history | Required | Pending |
+| Assign crew | Required | Pending |
+| Accept assignment | Required | Pending |
+| Reject assignment | Required | Pending |
+| Reassign crew | Required | Pending |
+| Read assignment history | Required | Pending |
+| Record diagnosis | Required | Pending |
+| Record repair activity | Required | Pending |
+| Update root-cause category | Required | Pending |
+| Read diagnosis and repair history | Required | Pending |
+
+## Integration review
+
+| Operation | Required before production |
+| --- | --- |
+| Register | Enforce create permission, approve initial state and history, and return only safe fields from the save adapter. |
+| List | Scope queries and projections, agree on filters and pagination. |
+| Details | Confirm identifier format, customer field visibility and 403 versus 404 handling. |
+| Classify | Decide whether to expose a separate route and align permissions with status and assessment writes. |
+| Assessment | Approve partial update behaviour and conditional writes. |
+| Associate resources | Approve outage relationships, area derivation and uniqueness enforcement. |
+| Change status | Verify transition authorization and atomic history writes under concurrency. |
+| Read history | Approve actor visibility, reason redaction, ordering and pagination. |
+
+Integration requires verified identity, authorization, scoped persistence,
+protected routes and database-backed tests. Unit mocks cannot verify rollback,
+concurrent writes or actual record visibility. The transition handlers share
+one workflow. Several write handlers still repeat authentication, ID and
+conflict checks. Keep those responses consistent when wiring the adapters.
+
+## Shared request and error handling
+
+Use JSON. Treat `:outageId` as an opaque reference from the API. Its type
+and response key need schema approval. For each item request the server
+should resolve the outage and check access. No query parameters are defined
+unless listed. All operations depend on verified identity and authorization.
+
+All operations can return 401 for missing authentication, 403 for denied
+access and 500 for unexpected failures. Item requests can also return 400
+for malformed identifiers and 404 for missing outages. Additional cases
+appear below. Registration implements 401 and validation 400. All read
+handlers implement 401, 400 and 403. Detail and history also implement 404.
+Classification, assessment, association and status handlers implement 400,
+401, 403, 404 and 409. Unexpected errors go to the existing error middleware.
+Read the HTTP status and display `message`. Example registration error (400)
+
+```json
+{"success":false,"message":"description is required.","data":null}
+```
+
+## Register an outage
+
+`POST /api/outages` submits a new report. Only the controller is implemented.
+Example request
+
+```json
+{"outage_type":"unplanned","description":"Power interruption","priority":"high","severity":"major"}
+```
+
+The [outage validator](validators/outage.validator.js) requires an object
+with all four fields above. Use these exact values.
+
+| Field | Accepted input |
+| --- | --- |
+| outage_type | planned, unplanned |
+| description | Nonblank string, trimmed on preparation |
+| priority | low, medium, high, critical |
+| severity | minor, moderate, major, critical |
+| customer_name, customer_phone | Optional strings or null |
+| customer_email | Optional email string matching the validator or null |
+| planned_start_at, estimated_restoration_at | Optional date strings accepted by Date.parse or null |
+
+Omitted optional fields become null. The controller ignores body
+`reported_by`. Invalid input returns 400. Saving requires an outage record
+linked to a verified user. The initial status and history policy are pending.
+The controller returns the saved result in `data`. Example 201 with illustrative data
+
+```json
+{"success":true,"message":"Outage created successfully.","data":{"outage_type":"unplanned","description":"Power interruption","priority":"high","severity":"major"}}
+```
+
+## Read controller dependencies
+
+These are internal injection contracts for the unmounted handlers. The
+frontend never supplies an authorization scope, identity or field selection.
+
+- All read handlers require a nonblank authenticated user ID (401 if missing)
+  and reject a supplied body or any query keys (400). No pagination defaults
+  or filters are applied.
+- Authorization receives the verified user context. For detail and history it also
+  receives the validated reference. A grant must contain `allowed: true`,
+  a non-null `scope` and a `project` function. Denied or incomplete grants
+  return 403 before any read.
+- The read operation must enforce the supplied scope. The authorization
+  dependency's `project` function must return only permitted records and
+  fields. The controller never falls back to the raw result. Dependency
+  failures go to Express error middleware.
+
+Production wiring requires approved role and record visibility rules,
+field disclosure rules, trusted authorization and scoped database reads.
+Confirm whether denied and missing references should remain distinguishable
+before exposing the detail endpoint.
+
+## List outages
+
+`GET /api/outages` loads reports visible to the caller. No body.
+The implemented `listOutagesController` calls `authorizeList(user)`, then
+`readList(scope)` and `project(records)` to produce the response array.
+Filters, pagination, ordering and
+their validation require approval. An empty result is a successful list.
+Shared errors apply. Requires readable outage records and visibility rules.
+Example 200
+
+```json
+{"success":true,"message":"Outages retrieved.","data":[]}
+```
+
+## Get outage details
+
+`GET /api/outages/:outageId` loads one report. No body or query parameters.
+The implemented `getOutageController` requires a nonblank path string and
+an injected `isValidId(outageId)` returning true. The final identifier
+format is pending approval. There is no default format or coercion.
+Invalid references return 400 before `authorizeDetail(user, outageId)`.
+After authorization, `readDetail(outageId, scope)` returning null or
+undefined yields 404. If `project(record)` withholds the result by returning
+null or undefined, the controller returns 403 with no record data.
+Requires an outage lookup. Confirm the identifier returned by list and
+registration before wiring detail links. Customer data visibility is pending.
+Example 200
+
+```json
+{"success":true,"message":"Outage retrieved.","data":{"description":"Power interruption","priority":"high","severity":"major"}}
+```
+
+## Classify an outage
+
+`POST /api/outages/:outageId/classification` is provisional. The implemented
+`classifyOutageController` shares the status transition handler and fixes
+the target to Classified. No body is required. Example request
+`{"reason":"Review complete"}`. An optional priority and severity pair
+uses the same validator as registration and assessment. Omission preserves
+the assessment. Partial pairs, invalid values and extra fields (including
+actor, status and revision overrides) return 400.
+
+1. Require authenticated identity (401) and a validated outage ID (400).
+   Use `readStatus(id, user)` for a scoped status and revision snapshot
+   (404 when missing).
+2. Require `authorizeClassification(user, id, status, target, assessment)`
+   to approve the transition and any requested assessment change (403).
+   The assessment argument is null when omitted. Use `prepareStatusChange`
+   with the authenticated actor and stored state. Only Under Review can
+   become Classified. Invalid transitions or reasons return 400.
+3. Call `commitClassification(id, token, change, assessment)` once.
+   Apply the status transaction contract below, including the optional
+   assessment in the same transaction as classification and one history
+   entry. Return 409 on conflict and 200 only after explicit commit.
+   Roll back all changes and throw on failure.
+
+Confirm the separate endpoint and accepted fields with the team. No category
+is defined. Before routing, either disallow classification via generic status
+updates or enforce identical permission and transaction requirements there.
+Otherwise a caller could bypass classification checks. Example 200
+
+```json
+{"success":true,"message":"Outage classified.","data":{"from_status":"Under Review","to_status":"Classified"}}
+```
+
+## Update priority and severity
+
+`PATCH /api/outages/:outageId/priority-severity` changes the assessment.
+Example body `{"priority":"critical","severity":"major"}`. The unmounted
+`updateOutagePrioritySeverityController` provisionally requires both fields.
+Partial and empty requests return 400 pending team approval. Registration
+and assessment share `validatePrioritySeverity` and the value sets above.
+Invalid values, malformed bodies and invalid outage references return 400.
+Only priority and severity are passed as changes. Status stays unchanged.
+
+1. Require the authenticated actor (401) and validate the path reference
+   with `isValidId`. Require `authorizeAssessment(user, id, change)` to
+   grant write access with `allowed: true` and a non-null scope (403 otherwise).
+2. `readAssessment(id, scope)` must return a scoped revision snapshot
+   containing an opaque token or null for a missing outage (404).
+3. `commitAssessment(id, token, change, actor, scope)` must enforce the
+   scope and revision, save both fields together and return `committed`
+   only after success. Return `conflict` on stale state (409). Missing tokens,
+   unconfirmed writes and exceptions go to error middleware.
+
+Production requires approved assessment permissions, scoped persistence
+and a revision strategy. Confirm partial-update behaviour and the adapter
+contract before mounting. Example 200
+
+```json
+{"success":true,"message":"Assessment updated.","data":{"priority":"critical","severity":"major"}}
+```
+
+## Associate affected service areas, zones and assets
+
+`POST /api/outages/:outageId/affected/:resource/:resourceId` requests one
+association. The unmounted `associateAffectedResourceController` accepts
+path parameters only. A body or query parameters return 400. Authentication
+is required (401). The actor comes exclusively from the verified context.
+
+| Resource segment | Existing infrastructure | Outage support |
+| --- | --- | --- |
+| `zones` | Each zone references a service area via `service_area_id`. | Mock adapter tested. Production relationship pending. |
+| `assets` | Each asset references a zone via `zone_id`. | Mock adapter tested. Production relationship pending. |
+| `service-areas` | A zone identifies its parent area. | Disabled pending a decision on direct association or derivation through affected zones. |
+
+No outage relationships are defined in the inspected infrastructure schema.
+The controller neither creates direct links by default nor infers which
+parent resources are affected. No production adapters are configured.
+
+### Association dependencies
+
+1. Inject `associations` as a Map keyed by approved resource segment.
+   Unknown or unconfigured segments return 400. Validate the outage with
+   the shared identifier validator and the resource with the selected
+   adapter's `isValidId(resourceId)` (400). IDs remain strings to preserve
+   bigint precision.
+2. Given `target = { outageId, resource, resourceId }`, require
+   `authorizeAssociation(user, target)` to grant write permission for the
+   pair with `allowed: true` and a non-null scope (403 otherwise).
+3. `adapter.read(target, scope)` checks both records. Return boolean
+   `outageExists` and `resourceExists` (404 for either missing). When both
+   exist, include boolean `linked` and an opaque revision token named
+   `token`. An existing link returns 409 without writing.
+4. `adapter.commit(target, token, actor, scope)` must atomically verify
+   scope, existence, revision and uniqueness and persist only the association.
+   Leave infrastructure records unchanged. Return `committed` after commit,
+   `duplicate` for a concurrent duplicate or `conflict` for stale state
+   (both 409). Roll back and throw on failure. Unexpected outcomes and
+   exceptions go to error middleware.
+
+These are internal adapter contracts. Confirm relationship cardinality,
+service area derivation, cross-resource rules, permissions, ID formats,
+duplicate responses and concurrency enforcement before enabling any adapter.
+Real transaction and uniqueness guarantees still require database testing.
+Example 200
+
+```json
+{"success":true,"message":"Affected resource associated.","data":null}
+```
+
+## Update outage status
+
+`PATCH /api/outages/:outageId/status` requests a transition. Proposed
+body `{"to_status":"Under Review","reason":"Review started"}`.
+The unmounted `updateOutageStatusController` accepts only `to_status` and
+`reason` as inputs to the change. Client claims about the actor, current
+status, timestamp and concurrency token are ignored. Example 200 after commit
+
+```json
+{"success":true,"message":"Status updated.","data":{"from_status":"Reported","to_status":"Under Review","reason":"Review started"}}
+```
+
+### Status checks and responses
+
+1. Require an authenticated user ID (401), a nonblank path reference
+   accepted by the injected `isValidId` and a nonblank target string (400).
+2. Call `readStatus(id, user)` for a caller-visible snapshot
+   `{ status, token }`. A missing result returns 404. The opaque token must
+   identify the observed revision, even if a later change restores the same
+   status. A missing token stops the write.
+3. Require `authorizeTransition(user, id, status, target)` to return true
+   for this outage and transition. Otherwise return 403 without state data.
+4. Use `prepareStatusChange` with the stored status, requested target,
+   authenticated actor and optional reason. Invalid transitions and non-string,
+   non-null reasons return 400. Blank reasons become null. The current status
+   rules have no mandatory reason. The separate crew assignment validator
+   requires `rejection_reason` for rejection. Rejection never automatically
+   cancels an outage. Crew Assigned can return to Awaiting Crew.
+
+### Atomic persistence contract
+
+Call `commitStatusChange(id, token, change)` once. These are internal
+adapter arguments. The controller does not choose a database schema.
+
+- In one transaction, conditionally update the identified outage only if
+  its revision and `change.from_status` still match. Advance the revision
+  and set the status to `change.to_status`.
+- Record exactly one matching history entry for that outage with
+  `from_status`, `to_status`, `acted_by`, `acted_at` and normalized
+  `reason` from the prepared change.
+- Return `committed` only after both writes commit. A stale snapshot must
+  leave both unchanged and return `conflict` (409). Refresh the outage and
+  reassess the transition before resubmitting.
+- Roll back on either write failure and reject the operation. Exceptions
+  and unrecognized outcomes go to error middleware without a success response.
+
+Production requires approved outage and history storage, a revision strategy,
+scoped reads, transition permissions and a transaction adapter. Confirm the
+identifier format, conflict response and any additional reason requirements
+with the team. Unit tests use mocks. Verify rollback and concurrent writers
+against the database before enabling the route.
+
+The [transition validator](validators/outage-status.validator.js) accepts
+these exact pairs. They do not grant permission to perform an action.
+
+| Current | Allowed next |
+| --- | --- |
+| New | Reported |
+| Reported | Under Review |
+| Under Review | Classified, Cancelled |
+| Classified | Awaiting Crew |
+| Awaiting Crew | Crew Assigned |
+| Crew Assigned | Awaiting Crew, Response In Progress |
+| Response In Progress | Repair In Progress |
+| Repair In Progress | Pending Restoration Approval |
+| Pending Restoration Approval | Repair In Progress, Restored |
+| Restored | Closed |
+
+Closed and Cancelled have no outgoing transitions in the validator.
+
+## Retrieve status history
+
+`GET /api/outages/:outageId/status-history` loads recorded transitions.
+The read-only `getOutageStatusHistoryController` is implemented and unit
+tested. It uses the shared authentication and identifier checks. No body or
+query parameters are accepted. No route is mounted.
+
+1. `authorizeHistory(user, outageId)` must grant access to this outage's
+   history with a scope and projection. Denied or incomplete grants return
+   403 before reading.
+2. `readHistory(outageId, scope)` must enforce both the reference and scope.
+   Return null for a missing outage (404) and an array for an accessible
+   outage. An empty array returns 200 with `data: []`. Reject on read failure
+   so Express handles the error.
+3. `project(entries)` must return an array containing only permitted entries
+   and fields. Redact sensitive text in reasons or omit them. The handler
+   further limits output to string or null values for `from_status`,
+   `to_status`, `reason` and `acted_at`. Actor IDs and additional fields
+   are excluded. The controller preserves projection order.
+
+Production needs persisted history linked to outages and actors, a scoped
+reader and trusted authorization. Approve history permissions, actor and
+reason visibility, ordering and pagination before integration. No ordering
+guarantee or page size is defined. Example 200
+
+```json
+{"success":true,"message":"Status history retrieved.","data":[{"from_status":"Reported","to_status":"Under Review","reason":"Review started","acted_at":"2026-12-17T09:00:00.000Z"}]}
+```
+
+## Initial crew assignment
+
+Proposed `POST /api/outages/:outageId/crew-assignments`. The
+[controller](controllers/crew-assignment.controller.js) is unit tested
+and unmounted. Example request using an illustrative crew identifier
+
+```json
+{"crew_id":5}
+```
+
+Example 201 after a confirmed commit
+
+```json
+{"success":true,"message":"Crew assigned.","data":{"crew_id":5,"status":"Pending"}}
+```
+
+### Request and workflow
+
+- Require the authenticated assigner (401). Only `crew_id` is accepted in
+  the body. Query parameters, assigner overrides, client statuses and
+  invalid references return 400. Use injected `isValidId` and `isValidCrewId`.
+- The assignment validator and tests support Pending. The factory requires
+  explicit server configuration of `initialStatus: 'Pending'` because the
+  team has yet to confirm the initial state. `prepareCrewAssignment` uses
+  the authenticated ID. `prepareStatusChange` uses the same actor and the
+  stored state for Awaiting Crew → Crew Assigned (400 for invalid transitions).
+- `authorizeAssignment(user, outageId, crewId)` must authorize the specific
+  pair and transition, returning `allowed: true` and a non-null scope.
+  Denied or incomplete grants return 403 before persistence.
+- `readAssignment(outageId, crewId, scope)` checks both records. Missing
+  outage or crew returns 404. For existing records the scoped snapshot
+  contains `outageExists`, `crewExists`, outage `status`, an opaque revision
+  `token` and a boolean `duplicate` from the approved active assignment rule.
+  A duplicate returns 409. An incomplete snapshot prevents the write.
+
+### Atomic persistence and approvals
+
+`commitAssignment(outageId, token, assignment, change, scope)` must recheck
+scope, both records, revision, current state and active duplicates within
+one transaction. Create the assignment linked to the outage, crew and
+assigner, update the outage and record one matching history entry linked
+to the outage and actor. Return `committed` only after all writes commit.
+Concurrent duplicates and stale revisions return `duplicate` or `conflict`
+(409) with no partial writes. Roll back failures and throw. Exceptions
+and unconfirmed outcomes go to error middleware.
+
+The inspected schema lacks crew and assignment entities. Confirm the API
+path, identifier formats, initial status, role and eligibility policies,
+cardinality, active duplicate definition and database transaction strategy.
+Before enabling routes, ensure the general status handler cannot set
+Crew Assigned independently of the required assignment transaction.
+Database rollback and concurrency require integration tests.
+
+## Accept a crew assignment
+
+Proposed `POST /api/outages/:outageId/crew-assignments/:assignmentId/accept`.
+The controller is unit tested and unmounted. Example with illustrative IDs
+and no body or query parameters
+
+```http
+POST /api/outages/21/crew-assignments/8/accept HTTP/1.1
+Host: localhost
+```
+
+Send authentication using the team's approved transport once available.
+Example 200 after commit
+
+```json
+{"success":true,"message":"Assignment accepted.","data":{"status":"Accepted"}}
+```
+
+1. Read the authenticated actor from the verified request context (401).
+   Validate both path IDs. Invalid IDs, bodies and query keys return 400.
+2. `authorizeAcceptance(user, outageId, assignmentId)` must explicitly allow
+   the pair and supply a non-null scope. Otherwise return 403 before reading.
+3. `readAcceptance(outageId, assignmentId, scope)` must check both records
+   and their relationship. Return null if either is missing or the assignment
+   belongs elsewhere. Otherwise return the two IDs as canonical path strings,
+   the stored assignment status and an opaque revision token. Missing and
+   mismatched pairs share one 404 response.
+4. Only Pending → Accepted is allowed. Already accepted returns 409.
+   Other states return 400. The assignment service prepares the transition,
+   authenticated actor and timestamp. Acceptance leaves the original assigner
+   and outage status unchanged. It does not start field response.
+5. `commitAcceptance(outageId, assignmentId, token, history, scope)` must
+   recheck access, linkage, revision and Pending status inside one transaction.
+   Update the assignment and append exactly one acceptance history entry.
+   Return `committed` only after both succeed. Stale or duplicate attempts
+   return `conflict` or `duplicate` (409) without writing. Roll back on
+   failure and throw. Errors and unconfirmed writes go to error middleware.
+
+Confirm the route, identifier formats, authorized actors, membership checks,
+assignment history storage and concurrency strategy before integration.
+These adapter arguments do not define database columns. Verify atomicity and
+simultaneous acceptance against the database once available.
+
+## Reject a crew assignment
+
+Proposed `POST /api/outages/:outageId/crew-assignments/:assignmentId/reject`.
+The handler is unit tested and unmounted. Example JSON request
+
+```json
+{"rejection_reason":"Access road blocked"}
+```
+
+Example 200 after commit
+
+```json
+{"success":true,"message":"Assignment rejected.","data":{"status":"Rejected"}}
+```
+
+1. Require the verified actor (401) and validate both path IDs. Accept only
+   `rejection_reason` in the body and no query parameters (400).
+2. `authorizeRejection(user, outageId, assignmentId)` must explicitly grant
+   access to the pair and provide a scope (403). Use
+   `readRejection(outageId, assignmentId, scope)` to verify both records and
+   their relationship. Return null for a missing pair. Missing or mismatched
+   IDs give the same 404 response.
+3. The scoped result supplies `outageId`, `assignmentId`, assignment
+   `status`, `outageStatus`, a revision `token` and a server-side policy
+   decision named `returnToAwaitingCrew`. These are adapter values.
+   Only Pending → Rejected is allowed. An existing rejection gives 409.
+   Other states or a missing, blank or non-string reason give 400.
+4. The assignment service trims the reason and records the authenticated
+   actor and time. If the policy decision is true, require Crew Assigned
+   and prepare the change to Awaiting Crew. If false, pass null for the
+   outage change and leave outage status and history untouched. A missing
+   decision blocks the write. Rejection never cancels or deletes an outage.
+
+### Transaction and approvals
+
+`commitRejection(outageId, assignmentId, token, rejection, outageChange, scope)`
+must recheck access, linkage, revision, Pending status and active assignment
+coverage in one transaction. If coverage or state has changed, return
+`conflict` without writing. Both `duplicate` and `conflict` map to 409.
+Save the assignment rejection and one assignment history entry. When an
+outage change is required, update the outage and append one outage history
+entry in that same transaction. Preserve the original assigner. Return
+`committed` only after all required writes commit. Roll back and throw on
+failure. Unconfirmed writes and exceptions go to error middleware.
+
+Confirm the route, permissions, assignment cardinality, definition of active
+coverage, reason visibility and history storage before integration. Test
+rollback and concurrent changes with real persistence when available.
+
+## Reassign a rejected assignment
+
+Proposed `POST /api/outages/:outageId/crew-assignments/:assignmentId/reassign`.
+The path identifies the rejected assignment. Send only the replacement
+crew ID in the body. No query parameters are accepted. Example request
+
+```json
+{"crew_id":5}
+```
+
+Example 201 after commit
+
+```json
+{"success":true,"message":"Crew reassigned.","data":{"crew_id":5,"status":"Pending"}}
+```
+
+The unmounted `reassignCrewController` shares initial assignment validation,
+authenticated assigner selection, explicit Pending configuration and the
+Awaiting Crew → Crew Assigned transition. It never repeats rejection.
+
+1. Validate all three identifiers and require authenticated identity.
+   `authorizeReassignment(user, outageId, assignmentId, crewId)` must grant
+   scoped access to this outage, prior assignment and replacement crew.
+   Missing identity returns 401 and missing permission or scope returns 403.
+2. `readReassignment(outageId, assignmentId, crewId, scope)` returns the
+   initial assignment snapshot plus `previous` with canonical outageId,
+   assignmentId, crewId, status and a boolean replaced decision. Derive that
+   decision from approved records without editing the rejected assignment.
+   Missing records and mismatched pairs return 404. The prior assignment
+   must be Rejected and the replacement crew must differ. Invalid requests
+   and incompatible outage states return 400. If other coverage kept the
+   outage in Crew Assigned, this operation cannot force it to Awaiting Crew.
+3. Call `commitReassignment(outageId, assignmentId, token, assignment, change, scope)`
+   once. In one transaction recheck authorization, linkage, revision, crew
+   eligibility, prior rejection, replacement and active duplicate checks.
+   Insert a new assignment linked to the prior rejection, update the outage
+   and append its status history. Preserve the original assignment, reason
+   and all previous history. Roll back all writes on failure.
+4. Return `committed` only after success. Duplicate replacements, active
+   duplicates and stale revisions return 409. Unconfirmed writes and
+   storage failures go to error middleware.
+
+Confirm the route, canonical ID formats, different-crew and single-replacement
+rules, eligibility, active coverage policy and how replacement links are
+stored. Prevent initial assignment from bypassing reassignment permissions
+when wiring routes. Verify preservation and concurrent inserts against the
+database before production use.
+
+## Retrieve crew assignment history
+
+Proposed read-only endpoint for all visible assignments of one outage.
+The outage ID is the only path parameter. Example authenticated request
+with an illustrative ID (authentication transport pending)
+
+```http
+GET /api/outages/21/crew-assignments/history HTTP/1.1
+Host: localhost
+```
+
+Example 200 showing an earlier assignment, its rejection, a replacement
+and acceptance. These entries illustrate the response shape without
+guaranteeing order.
+
+```json
+{
+  "success": true,
+  "message": "Assignment history retrieved.",
+  "data": [
+    {"assignmentId":"8","to_status":"Pending"},
+    {"assignmentId":"8","from_status":"Pending","to_status":"Rejected"},
+    {"assignmentId":"9","previousId":"8","to_status":"Pending"},
+    {"assignmentId":"9","from_status":"Pending","to_status":"Accepted"}
+  ]
+}
+```
+
+1. Require a verified user (401). Reject missing or invalid outage IDs,
+   request bodies and query parameters (400).
+2. `authorizeAssignmentHistory(user, outageId)` must explicitly allow the
+   read and supply a scope and projection function (403 otherwise).
+3. `readAssignmentHistory(outageId, scope)` must verify outage existence
+   and restrict all assignments, events and replacement links to the
+   requested outage and scope. Return null for a missing outage (404)
+   and an array for an accessible outage, including an empty array when
+   there are no visible entries. Propagate failures to error middleware.
+4. `project(entries)` must remove unauthorized rows and fields, including
+   references to hidden assignments. Only string or null values for
+   `assignmentId`, `previousId`, `from_status`, `to_status` and `acted_at`
+   can appear in the response. Actor details, crew details, reasons and
+   internal fields are omitted. The handler performs no writes or sorting.
+
+Confirm the route, response keys, replacement link visibility, permissions,
+ordering and pagination. The example keys are provisional API fields.
+Persistence needs verified assignment history and replacement relationships.
+
+## Crew assignment completion review
+
+All five controllers are implemented and unit tested with injected dependencies.
+No production routes are mounted.
+
+| Operation | Controller behaviour | Integration decision |
+| --- | --- | --- |
+| Initial assignment | Creates a Pending assignment and requests Crew Assigned | Confirm initial state, eligibility and active duplicate rules |
+| Acceptance | Records Pending → Accepted and preserves outage state | Confirm authorized actors and membership checks |
+| Rejection | Records the reason and conditionally requests Awaiting Crew | Approve the coverage policy |
+| Reassignment | Creates a replacement while preserving prior rejection | Confirm replacement policy and linkage |
+| History | Returns a scoped, filtered collection for one outage | Approve field visibility and history storage |
+
+Production still requires verified authentication, authorization, scoped
+database operations, protected routes and integration tests for visibility,
+rollback and concurrent changes.
+
+## Record a diagnosis
+
+Proposed `POST /api/outages/:outageId/crew-assignments/:assignmentId/diagnoses`.
+The [controller](controllers/diagnosis.controller.js) is unit tested and
+unmounted. Example request using the existing test category for illustration
+
+```json
+{
+  "fault_category": "Electrical Fault",
+  "diagnosis_details": "Transformer overheating detected",
+  "arrived_at": "2026-12-17T09:00:00Z",
+  "diagnosed_at": "2026-12-17T09:15:00Z"
+}
+```
+
+Example 201 after commit
+
+```json
+{"success":true,"message":"Diagnosis recorded.","data":{"diagnosed_at":"2026-12-17T09:15:00Z"}}
+```
+
+### Validation and access
+
+1. Require a verified caller (401). Validate both path references with the
+   injected ID validators. Reject query parameters and unexpected fields
+   including identity, status, repair details and body-supplied IDs (400).
+2. `prepareDiagnosisData` uses the authenticated ID and path references.
+   The existing validator requires nonblank strings for `fault_category`
+   and `diagnosis_details`. The service trims both. Optional `arrived_at`
+   and `diagnosed_at` accept null or date strings recognized by Date.parse.
+   Missing or null diagnosis time defaults to server time.
+3. `authorizeDiagnosis(user, outageId, assignmentId)` must verify technician
+   permission for the specific pair and return explicit approval and a
+   non-null scope (403 otherwise). `readDiagnosisContext(outageId, assignmentId, scope)`
+   must verify both records and their relationship. Return matching string
+   IDs and an opaque revision token or null. Missing or mismatched pairs
+   return the same 404.
+4. `validateCategories(faultCategory, rootCauseCategoryId, scope)` must
+   return true under the approved category rules. The optional
+   `root_cause_category_id` defaults to null. Invalid references return 400.
+
+### Persistence and approvals
+
+`commitDiagnosis(diagnosis, token, scope)` must recheck access, record
+linkage, revision and category validity. Save the diagnosis and any required
+related records in one transaction. Leave outage status and repair fields
+unchanged. Return `committed` only after success or `conflict` for stale
+state (409). Roll back on failure and throw. Errors, missing revisions and
+unconfirmed commits go to error middleware.
+
+Confirm the endpoint, ID formats, technician access, category source,
+eligible workflow states, timestamp policies and whether multiple diagnoses
+are permitted. Production requires protected routing, approved storage and
+integration tests for authorization, concurrency and rollback.
+
+## Record repair activity
+
+Proposed `POST /api/outages/:outageId/crew-assignments/:assignmentId/diagnoses/:diagnosisId/repair-activities`.
+The `recordRepairActivityController` handler is unit tested and unmounted.
+Example request
+
+```json
+{
+  "repair_activity": "Replaced the damaged connector.",
+  "repair_started_at": "2026-12-17T10:00:00Z",
+  "repair_completed_at": "2026-12-17T10:30:00Z"
+}
+```
+
+Example 201 after commit
+
+```json
+{"success":true,"message":"Repair activity recorded.","data":null}
+```
+
+### Workflow and validation
+
+1. Require verified identity (401). Validate all three path identifiers.
+   Reject query parameters and fields outside the example (400).
+2. `authorizeRepair(user, target)` must grant the technician permission
+   for the specific outage, assignment and diagnosis, with a non-null scope
+   (403 otherwise). The target contains the three path identifiers.
+3. `readRepairContext(target, scope)` verifies all three records and their
+   relationships. Return null for a missing record. Missing or mismatched
+   records return 404. A matching result supplies the three IDs, a revision
+   token, stored diagnosis details and fault category for validation.
+4. The existing diagnosis service trims the description and validates
+   timestamps. Require a nonblank string for `repair_activity`. Both times
+   are optional. Null and omitted timestamps are left out of the write.
+   Supplied times must be strings accepted by Date.parse. When both are
+   supplied, completion cannot precede the start. Invalid input returns 400.
+
+### Persistence and approvals
+
+`commitRepair(target, repair, technicianId, token, scope)` must recheck
+access, linkage and revision. Persist only the repair activity and supplied
+times with the authenticated technician. Preserve the original diagnosis,
+recorder, category and outage status. Completion does not trigger restoration
+or closure. Material usage, root-cause changes and approval are separate.
+
+Save any required related writes in one transaction. Return `committed` only
+after success, or `conflict` for stale state (409). Roll back on failure
+and throw. Errors and unconfirmed commits go to error middleware.
+
+Confirm the route, permissions, eligible workflow states, storage model,
+activity cardinality and timing rules relative to arrival, diagnosis or
+previously recorded times. Verify atomicity and concurrent writes against
+the database before enabling the endpoint.
+
+## Set or update a root-cause category
+
+Diagnosis creation already supports an optional `root_cause_category_id`.
+For an existing diagnosis, the unmounted `updateRootCauseController` handles
+the proposed endpoint
+`PATCH /api/outages/:outageId/crew-assignments/:assignmentId/diagnoses/:diagnosisId/root-cause`.
+Example request with an illustrative reference
+
+```json
+{"root_cause_category_id":3}
+```
+
+Example 200 after confirmed persistence
+
+```json
+{"success":true,"message":"Root-cause category updated.","data":null}
+```
+
+1. Verify caller identity (401) and validate all three path identifiers.
+   Accept only the category reference. Reject empty requests, blank or
+   nested references, extra fields and query parameters (400). Clearing
+   with null is disabled pending approval. Diagnosis creation remains optional
+   with respect to this field.
+2. `authorizeRootCause(user, target)` must explicitly grant the technician
+   access to this outage, assignment and diagnosis with a scope (403).
+   `readRootCauseContext(target, scope)` checks their relationship and
+   returns the matching IDs, stored fault category and revision token.
+   Missing or mismatched records return 404.
+3. Reuse `validateCategories(storedFaultCategory, categoryId, scope)`
+   from diagnosis creation. It must verify the reference format, existence
+   and applicability under the approved category rules (400 if invalid).
+4. `commitRootCause(target, categoryId, technicianId, token, scope)` must
+   recheck authorization, linkage, category validity and revision. Change
+   only the root-cause reference. Preserve diagnosis details, original
+   recorder, fault category, repair data and outage status. Commit any
+   required related writes together. Return `committed` only after success
+   or `conflict` for stale state (409). Roll back on failure and throw.
+   Exceptions and unconfirmed writes go to error middleware.
+
+The repository has no approved root-cause storage contract or category
+catalogue. Confirm persistence, reference format, permissions, clearing
+policy and endpoint before integration. Verify atomicity and concurrency
+against the database when available.
+
+## Retrieve diagnosis and repair history
+
+Outage detail returns a projected outage. Status and assignment history
+return transitions. None defines a collection of diagnoses and repairs.
+The unmounted `getDiagnosisHistoryController` proposes GET on the existing
+diagnosis collection. Example request with illustrative IDs and no body or
+query parameters (authentication transport pending)
+
+```http
+GET /api/outages/21/crew-assignments/8/diagnoses HTTP/1.1
+Host: localhost
+```
+
+Example 200 with permitted fields. Entries may contain diagnosis or repair
+information. The array implies no ordering or database relationship.
+
+```json
+{
+  "success": true,
+  "message": "Diagnosis and repair history retrieved.",
+  "data": [
+    {
+      "fault_category": "Electrical Fault",
+      "diagnosis_details": "Overheating",
+      "root_cause_category_id": 3,
+      "arrived_at": "2026-12-17T09:00:00Z",
+      "diagnosed_at": "2026-12-17T09:15:00Z"
+    },
+    {
+      "repair_activity": "Replaced connector",
+      "repair_started_at": "2026-12-17T10:00:00Z",
+      "repair_completed_at": "2026-12-17T10:30:00Z"
+    }
+  ]
+}
+```
+
+1. Require authenticated identity (401) and validate both path IDs (400).
+   Reject bodies and query parameters (400).
+2. `authorizeDiagnosisHistory(user, outageId, assignmentId)` must grant
+   explicit access, a scope and a projection function (403 otherwise).
+3. `readDiagnosisHistory(outageId, assignmentId, scope)` must verify the
+   assignment belongs to the outage and every returned item belongs to
+   that authorized pair. Return null for a missing pair or an object with
+   matching string IDs `outageId`, `assignmentId` and an `entries` array.
+   Any included row IDs must use the same canonical strings. Missing or
+   mismatched records return 404. An accessible pair with no visible history
+   returns 200 with an empty array. Read failures go to error middleware.
+4. `project(entries)` must remove unauthorized records and fields and redact
+   identities or sensitive content within free text. The controller limits
+   output to the example fields and excludes technician identifiers, nested
+   objects and internal metadata. It performs no writes or sorting.
+
+Confirm the route, visibility and redaction rules, storage relationships,
+root-cause reference format, ordering and pagination before integration.
+
+### Arrival and restoration timestamp review
+
+Diagnosis recording accepts optional `arrived_at` and defaults missing
+`diagnosed_at` to server time. No independent arrival operation or rule
+for arrival relative to diagnosis is defined. Registration accepts
+`estimated_restoration_at`. Status history records `acted_at` for the
+transition to Restored. Confirm whether that action represents the actual
+service restoration time or whether technicians must report it separately.
+Repair completion alone does not establish restoration.
+
+## Restoration submission review
+
+**Blocked pending workflow approval.** The transition validator permits
+the following steps. No restoration endpoint is mounted. The generic
+status handler checks the authenticated actor, stored state, authorization
+decision and revision. It delegates the status and history write together.
+
+| Transition | Missing decision or safeguard |
+| --- | --- |
+| Repair In Progress → Pending Restoration Approval | Define which technician and assignment may submit, how to verify their relationship to the outage, and which diagnoses and repairs must be complete. Repair timestamps are currently optional. |
+| Pending Restoration Approval → Restored | Define supervisor access and how to identify the current submission and its submitter. Reject self-approval even if the submitter also has approval permission. |
+| Pending Restoration Approval → Repair In Progress | Confirm who may reject, whether a reason is required, how to preserve the decision and what allows resubmission. |
+| Restored → Closed | Confirm who may close, what evidence is required and how final closure is recorded. |
+
+The generic handler accepts a client-selected target. If its injected
+authorization grants a transition, it has no independent readiness check
+or submitter comparison. Before exposing any route, deny these transitions
+through the generic path unless it enforces the same checks and transaction
+as the approved workflow. A direct jump from repair to Restored is already
+invalid, but two successive permitted requests could bypass independent review.
+
+Confirm whether status history alone identifies each submission or whether
+another approved record is needed. The persistence contract must preserve
+the verified submitter across retries and rejection cycles. Recheck scope,
+assignment linkage, readiness, revision and duplicate submission inside
+the transaction. Save the submission, status and matching history together
+or roll back everything. A decision must apply to the same pending request.
+
+Actual restoration is when electricity returns. Supervisor approval is a
+separate decision. The server-generated status action time records that
+decision when approval triggers the transition. It cannot establish when
+power returned. Confirm who reports the physical event, how its time is
+verified and stored, and which time applies to SLA calculations.
+Neither the restoration estimate nor repair completion supplies that fact.

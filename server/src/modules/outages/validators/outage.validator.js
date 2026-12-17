@@ -14,6 +14,17 @@ const allowedSeverities = [
   'critical',
 ];
 
+export const validatePrioritySeverity = ({ priority, severity }) => {
+  const errors = [];
+  if (!allowedPriorities.includes(priority)) {
+    errors.push('priority must be low, medium, high, or critical.');
+  }
+  if (!allowedSeverities.includes(severity)) {
+    errors.push('severity must be minor, moderate, major, or critical.');
+  }
+  return errors;
+};
+
 export const validateOutage = (data) => {
   const errors = [];
 
@@ -32,13 +43,7 @@ export const validateOutage = (data) => {
     errors.push('description is required.');
   }
 
-  if (!allowedPriorities.includes(data.priority)) {
-    errors.push('priority must be low, medium, high, or critical.');
-  }
-
-  if (!allowedSeverities.includes(data.severity)) {
-    errors.push('severity must be minor, moderate, major, or critical.');
-  }
+  errors.push(...validatePrioritySeverity(data));
 
   if (
     data.customer_name !== undefined &&
