@@ -1012,3 +1012,39 @@ validity periods, expiry handling and checklist applicability with the team.
 Database and ERD §§5.41–5.43 (p. 30) propose work-order permits, checklist
 responses and append-only status history. Persistence, auditing and these
 operational checks remain outside this validator.
+
+## Safety checklist completion
+
+`validators/safety-checklist.validator.js` exports
+`validateSafetyChecklist(items, responses)`. Supply the complete trusted
+template for one permit and the responses scoped to that permit. Never let
+the person answering the checklist choose which items are required.
+
+```js
+const items = [
+  { safety_checklist_item_id: 1, is_required: true },
+  { safety_checklist_item_id: 2, is_required: false },
+];
+const responses = [{ safety_checklist_item_id: 1, is_completed: true }];
+validateSafetyChecklist(items, responses); // []
+validateSafetyChecklist(items, []); // required item incomplete
+```
+
+An empty error array means all supplied required items have a true response.
+Optional responses may be missing or false. Each response must reference a
+known item. Only one response per item is allowed. Both flags must be booleans. The helper
+rejects missing or empty definitions, duplicate definitions and malformed
+input. IDs are compared as canonical decimal strings or safe integer numbers.
+These are local input checks. No checklist contents are built in.
+
+The Team Work Distribution Guide §2C and phase 6 assign checklist workflows
+to Hadia. Project Requirements and Scope §4.1 J (p. 10) and System Analysis
+and Design UC-05 (p. 23), §§4.5 and 4.10 (pp. 34, 37) require applicable
+safety checks before work. Database and ERD §§5.39–5.42 (pp. 29–30) propose
+the item flags, response format and uniqueness per permit and item. Section 8
+(p. 41) describes verifying required completion before activation.
+
+This helper grants no permission to work. Production integration must select
+the applicable template, verify the work order, permit validity, approval and
+actor access, and recheck stored responses during activation. Checklist
+contents, expiry rules, persistence and auditing remain separate dependencies.
