@@ -969,3 +969,46 @@ Confirm targets per priority, start and stop events, working hours, holidays,
 pause/resume rules, escalation thresholds and recipients before integration.
 Production policy storage, monitoring, authorization and notification delivery
 remain pending. These helpers read no records and change no outage status.
+
+## Safety permit transition validation
+
+`validators/safety-permit.validator.js` checks the proposed status sequence
+and rejection reason only. It neither changes a permit nor authorizes work.
+An empty error array means these input checks passed.
+
+| Current status | Allowed next status | Additional input |
+| --- | --- | --- |
+| Draft | Submitted | — |
+| Submitted | Approved | — |
+| Submitted | Rejected | A string containing at least one non-whitespace character |
+| Approved | Active | — |
+| Active | Closed | — |
+
+Use the exact status names shown. The design also lists `Cancelled`, but
+cancellation conditions and permissions remain pending. No transitions to or
+from it are enabled. Missing, unknown and repeated statuses, skipped steps,
+reopening and resubmission fail validation. Expiry is a validity concern,
+with no separate `Expired` status in the documented vocabulary.
+
+```js
+validateSafetyPermitTransition('Draft', 'Submitted'); // []
+validateSafetyPermitTransition('Submitted', 'Rejected', 'Missing details'); // []
+validateSafetyPermitTransition('Submitted', 'Rejected', '  '); // reason error
+validateSafetyPermitTransition('Submitted', 'Active'); // transition error
+```
+
+The Team Work Distribution Guide §2C and phase 6 assign this workflow to
+Hadia. Project Requirements and Scope §4.1 J (p. 10) requires work-order
+links and safety verification. System Analysis and Design UC-10 (p. 27)
+and §4.10 (p. 37) describe technician submission, supervisor review and a
+reason for rejection. The table implements the supported subset of the
+proposed transitions in §5.6 (p. 43).
+
+Production use still requires an existing work order, authorized actors,
+the stored current status and required permit information. Activation must
+separately verify required checklist completion, applicable safety conditions
+and authorization. Expired or closed permits cannot authorize work. Confirm
+validity periods, expiry handling and checklist applicability with the team.
+Database and ERD §§5.41–5.43 (p. 30) propose work-order permits, checklist
+responses and append-only status history. Persistence, auditing and these
+operational checks remain outside this validator.
