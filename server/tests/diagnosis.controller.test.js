@@ -10,7 +10,7 @@ const outageId = 'outage-ref';
 const assignmentId = 'assignment-ref';
 const scope = Symbol('authorized pair');
 const token = Symbol('revision');
-const context = { outageId, assignmentId, token };
+const context = { outageId, assignmentId, token, assignmentStatus: 'Accepted' };
 const body = {
   fault_category: ' Electrical Fault ',
   diagnosis_details: ' Transformer overheating detected ',
@@ -258,7 +258,7 @@ test('diagnosis forwards failures without reporting a successful write', async (
 
 const diagnosisId = 'diagnosis-ref';
 const target = { outageId, assignmentId, diagnosisId };
-const stored = Object.freeze({ ...target, ...body, token });
+const stored = Object.freeze({ ...target, ...body, token, assignmentStatus: 'Accepted' });
 
 const categoryRequest = { user, params: target, body: { root_cause_category_id: 3 } };
 
@@ -507,3 +507,25 @@ test('repair forwards read and write failures without reporting success', async 
     assert.equal(f.res.statusCode, undefined);
   }
 });
+
+for (const [name, setup, input, read, write] of [
+  ['diagnosis', fixture, request, 'readDiagnosisContext', 'commitDiagnosis'],
+  ['repair', repairFixture, repairRequest, 'readRepairContext', 'commitRepair'],
+  ['root cause', rootCauseFixture, categoryRequest, 'readRootCauseContext', 'commitRootCause'],
+]) {
+  test(name + ' requires stored acceptance before writing', async (t) => {
+    for (const assignmentStatus of [undefined, null, 'Pending', 'Rejected', 'Withdrawn', 'Completed', ['Accepted']]) {
+      const f = setup(t, { [read]: async () => ({ ...stored, assignmentStatus }) });
+      await f.run(input);
+      assert.equal(f.res.statusCode, 409);
+      assert.equal(f[write].mock.callCount(), 0);
+    }
+  });
+
+  test(name + ' rejects assignment status claims in the body', async (t) => {
+    const f = setup(t);
+    await f.run({ ...input, body: { ...input.body, assignmentStatus: 'Accepted' } });
+    assert.equal(f.res.statusCode, 400);
+    assert.equal(f[write].mock.callCount(), 0);
+  });
+}

@@ -2,7 +2,7 @@ import { prepareOutageData } from '../services/outage.service.js';
 import { prepareStatusChange } from '../services/outage-status.service.js';
 import { validatePrioritySeverity } from '../validators/outage.validator.js';
 import {
-  getUserId, reject, validOutageId, readController, hasAccess, historyController,
+  getUserId, reject, validOutageId, validPathId, readController, hasAccess, historyController,
 } from './controller-helpers.js';
 
 // persistOutage receives prepared fields and resolves to the saved outage.
@@ -170,6 +170,7 @@ const restrictedTransitions = [
 
 const transitionController = ({
   isValidId, readStatus, authorizeTransition, commitStatusChange,
+  isValidAssignmentId, authorizeFieldAssignment,
   authorizeClassification, commitClassification,
 }, classification) => async (req, res, next) => {
   try {
@@ -219,10 +220,33 @@ const transitionController = ({
     const prepared = prepareStatusChange(status, target, actor, req.body?.reason);
     if (!prepared.success) return reject(res, 400, prepared.errors.join(' '));
 
+    // Outage access alone does not authorize work on a particular assignment.
+    const fieldStep = (status === 'Crew Assigned' && target === 'Response In Progress') ||
+      (status === 'Response In Progress' && target === 'Repair In Progress');
+    if (fieldStep) {
+      const assignment = snapshot.assignment;
+      if (assignment?.outageId !== id || typeof isValidAssignmentId !== 'function' ||
+          !(await validPathId(assignment.assignmentId, isValidAssignmentId))) {
+        return reject(res, 403, 'Access denied.');
+      }
+      if (typeof authorizeFieldAssignment !== 'function' ||
+          (await authorizeFieldAssignment(req.user, id, assignment.assignmentId, target)) !== true) {
+        return reject(res, 403, 'Access denied.');
+      }
+      if (!Object.hasOwn(assignment, 'status') || assignment.status !== 'Accepted') {
+        return reject(res, 409, 'An accepted assignment is required.');
+      }
+    }
+
     // Only acknowledge a committed status change and matching history entry.
-    const outcome = classification
-      ? await commitClassification(id, token, prepared.data, assessment)
-      : await commitStatusChange(id, token, prepared.data);
+    let outcome;
+    if (classification) {
+      outcome = await commitClassification(id, token, prepared.data, assessment);
+    } else if (fieldStep) {
+      outcome = await commitStatusChange(id, token, prepared.data, snapshot.assignment.assignmentId);
+    } else {
+      outcome = await commitStatusChange(id, token, prepared.data);
+    }
     if (outcome === 'conflict') {
       return reject(res, 409, 'Outage status changed. Refresh and try again.');
     }

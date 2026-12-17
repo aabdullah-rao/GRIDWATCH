@@ -305,9 +305,45 @@ status, timestamp and concurrency token are ignored. Example 200 after commit
    requires `rejection_reason` for rejection. Rejection never automatically
    cancels an outage. Crew Assigned can return to Awaiting Crew.
 
+### Accepted assignment before field work
+
+Requirements §10.1 (p. 25) places crew acceptance before field work. SAD
+UC-05 (p. 23) requires an accepted assignment, technician access and applicable
+safety checks. SAD §5.2 (p. 40) distinguishes starting response from starting
+repair. Accepting an assignment does not start either step automatically.
+
+- For Crew Assigned → Response In Progress and Response In Progress →
+  Repair In Progress, `readStatus(id, user)` must also return a scoped
+  `assignment` for the caller. For example, when the requested ID is
+  `'12'`, the snapshot could contain
+  `assignment: { outageId: '12', assignmentId: '7', status: 'Accepted' }`.
+  The outage must match, `isValidAssignmentId` must validate the string ID,
+  and `authorizeFieldAssignment(user, id, assignmentId, target)` must return
+  true in addition to general transition authorization. Missing assignment,
+  mismatched linkage or missing permission fails closed (403).
+- Diagnosis recording, repair recording and root-cause updates use their
+  existing operation-specific authorization and scoped context reads. Each
+  read must include `assignmentStatus: 'Accepted'` from the exact linked
+  assignment alongside the matching IDs and token. Existing missing or
+  mismatched record checks still return 404. History reads are unchanged.
+- Missing or non-Accepted status on an otherwise valid record returns 409
+  without a write. For example, a stored Pending assignment blocks work even
+  if a client claims acceptance. Status requests ignore that claim and the
+  three field write bodies reject extra fields.
+
+These are internal adapter contracts. The team must define how to resolve
+the caller's assignment when multiple crews are possible and who may act
+on it. Never select an arbitrary accepted assignment. Deny unresolved access.
+Authorization must include applicable safety and permit checks. Acceptance
+alone is insufficient. Production transactions must recheck actor access,
+safety, assignment linkage and acceptance, plus the relevant assignment and
+record revisions before writing. Reject stale or withdrawn assignments and
+roll back all related changes. Mocked tests cannot guarantee these checks.
+
 ### Atomic persistence contract
 
-Call `commitStatusChange(id, token, change)` once. These are internal
+Call `commitStatusChange(id, token, change)` once. For the two field steps
+pass the verified assignment ID as a fourth argument. These are internal
 adapter arguments. The controller does not choose a database schema.
 
 - In one transaction, conditionally update the identified outage only if

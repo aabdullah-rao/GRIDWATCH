@@ -649,15 +649,70 @@ for (const [status, target] of [
   });
 }
 
-for (const [status, target] of [
-  ['Classified', 'Awaiting Crew'],
+const fieldAssignment = { outageId: params.outageId, assignmentId: 'assignment-1', status: 'Accepted' };
+const fieldSteps = [
+  ['Crew Assigned', 'Response In Progress'],
   ['Response In Progress', 'Repair In Progress'],
-]) {
+];
+
+for (const [status, target] of [['Classified', 'Awaiting Crew'], ...fieldSteps]) {
   test('generic status still permits authorized ' + status + ' to ' + target, async (t) => {
-    const f = statusFixture(t, { readStatus: async () => ({ status, token }) });
+    const assignment = status === 'Classified' ? undefined : fieldAssignment;
+    const f = statusFixture(t, {
+      readStatus: async () => ({ status, token, assignment }),
+      isValidAssignmentId: id => id === fieldAssignment.assignmentId,
+      authorizeFieldAssignment: t.mock.fn(async () => true),
+    });
     await f.run({ user, params, body: { to_status: target } });
     assert.equal(f.res.statusCode, 200);
     assert.equal(f.commitStatusChange.mock.callCount(), 1);
+    if (assignment) {
+      assert.deepEqual(f.authorizeFieldAssignment.mock.calls[0].arguments,
+        [user, params.outageId, assignment.assignmentId, target]);
+      assert.equal(f.commitStatusChange.mock.calls[0].arguments[3], assignment.assignmentId);
+    } else {
+      assert.equal(f.authorizeFieldAssignment.mock.callCount(), 0);
+    }
+  });
+}
+
+for (const [status, target] of fieldSteps) {
+  const input = { user, params, body: { to_status: target, assignmentStatus: 'Accepted' } };
+  const deps = {
+    isValidAssignmentId: id => id === fieldAssignment.assignmentId,
+    authorizeFieldAssignment: async () => true,
+  };
+
+  test(target + ' ignores spoofed acceptance and blocks unaccepted assignments', async (t) => {
+    for (const state of [undefined, 'Pending', 'Rejected', 'Withdrawn', 'Completed', ['Accepted']]) {
+      const assignment = { ...fieldAssignment, status: state };
+      const f = statusFixture(t, { ...deps, readStatus: async () => ({ status, token, assignment }) });
+      await f.run(input);
+      assert.equal(f.res.statusCode, 409);
+      assert.equal(f.commitStatusChange.mock.callCount(), 0);
+    }
+  });
+
+  test(target + ' requires a valid assignment for this outage', async (t) => {
+    for (const assignment of [null, { ...fieldAssignment, outageId: 'other' },
+      { ...fieldAssignment, assignmentId: 'bad' }]) {
+      const f = statusFixture(t, { ...deps, readStatus: async () => ({ status, token, assignment }) });
+      await f.run(input);
+      assert.equal(f.res.statusCode, 403);
+      assert.equal(f.commitStatusChange.mock.callCount(), 0);
+    }
+  });
+
+  test(target + ' fails closed without explicit assignment authorization', async (t) => {
+    for (const authorizeFieldAssignment of [undefined, async () => false, async () => null]) {
+      const f = statusFixture(t, {
+        ...deps, authorizeFieldAssignment,
+        readStatus: async () => ({ status, token, assignment: fieldAssignment }),
+      });
+      await f.run(input);
+      assert.equal(f.res.statusCode, 403);
+      assert.equal(f.commitStatusChange.mock.callCount(), 0);
+    }
   });
 }
 

@@ -1,6 +1,11 @@
 import { prepareDiagnosisData } from '../services/diagnosis.service.js';
 import { getUserId, reject, validPathId, readController, hasAccess } from './controller-helpers.js';
 
+// Only the scoped read can establish acceptance for the requested assignment.
+function hasAcceptedAssignment(context) {
+  return Object.hasOwn(context, 'assignmentStatus') && context.assignmentStatus === 'Accepted';
+}
+
 const diagnosisFields = [
   'fault_category', 'root_cause_category_id', 'diagnosis_details', 'arrived_at', 'diagnosed_at',
 ];
@@ -43,6 +48,9 @@ export const recordDiagnosisController = ({
       return reject(res, 404, 'Assignment not found for this outage.');
     }
     if (context.token == null) throw new Error('Missing diagnosis revision.');
+    if (!hasAcceptedAssignment(context)) {
+      return reject(res, 409, 'An accepted assignment is required.');
+    }
 
     // The shared service also prepares repair fields. Keep them out of this write.
     const { repair_activity, repair_started_at, repair_completed_at, ...diagnosis } = prepared.data;
@@ -157,6 +165,9 @@ export const recordRepairActivityController = ({
       return reject(res, 404, 'Diagnosis not found for this assignment.');
     }
     if (context.token == null) throw new Error('Missing repair revision.');
+    if (!hasAcceptedAssignment(context)) {
+      return reject(res, 409, 'An accepted assignment is required.');
+    }
 
     // Use the stored diagnosis for validation only. Never write it back.
     const prepared = prepareDiagnosisData({
@@ -235,6 +246,9 @@ export const updateRootCauseController = ({
     if (context.token == null || typeof context.fault_category !== 'string' ||
         !context.fault_category.trim()) {
       throw new Error('Incomplete root-cause context.');
+    }
+    if (!hasAcceptedAssignment(context)) {
+      return reject(res, 409, 'An accepted assignment is required.');
     }
 
     // Check against the stored fault category and pass only the new reference for writing.
