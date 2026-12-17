@@ -1086,3 +1086,46 @@ schedule shifts or verify identity, permissions, membership or linked records.
 Integration must check those conditions and the stored status, derive actors
 from authenticated context, prevent unauthorized edits after submission,
 show pending acknowledgement and preserve handover history.
+
+## In-app notification preparation
+
+The Team Work Distribution Guide §2C and phase 6 assign operational notifications
+to Hadia. Project Requirements and Scope §13 (p. 29) describes an in-app center.
+System Analysis and Design §2.6 (p. 14) describes backend events. Database and
+ERD §5.48 (p. 32) proposes inbox fields and gives one concrete example.
+
+`services/notification.service.js` prepares that example for one supplied user.
+It does not select recipients, save or send anything, or run from a controller.
+
+```js
+const result = prepareNotification('assignment_received', 102, 1001);
+// result.data on success
+// {
+//   recipient_user_id: 102, notification_type: 'assignment_received',
+//   title: 'New crew assignment', message: 'You have a new outage assignment.',
+//   related_entity_type: 'outage', related_entity_id: 1001
+// }
+```
+
+The proposed inbox requires recipient, type, title and message. Related fields
+are nullable in the design. This helper specifically prepares the linked outage
+example, so it requires the internal outage ID alongside the recipient user ID.
+Use positive safe integers or canonical positive decimal strings within signed
+BIGINT range. Invalid input returns `success: false`, `errors` and `data: null`.
+Read state, notification ID and timestamps are left to future persistence.
+
+| Event and SAD reference | Documented recipient | Preparation status |
+| --- | --- | --- |
+| Registration, UC-02 p. 21 | Dispatcher | Pending type, wording and link |
+| New outage assignment, UC-03 p. 22 and §4.3 p. 32 | Assigned crew, technician or designated leader | Only `assignment_received` supported. Confirm who receives it |
+| Acceptance or rejection, UC-04 p. 23 | Dispatcher | Pending types, wording and links |
+| Restoration submission, UC-05 p. 23 | Supervisor | Pending type, wording and link |
+| Restoration approval, UC-06 p. 24 | Relevant users | Confirm recipients, type, wording and link |
+| Restoration returned for correction, UC-06 p. 24 | Technician | Pending type, wording and link |
+
+Future integration must obtain IDs from trusted backend records, verify the
+assignment and recipient relationship and enforce access when opening the
+linked outage. Never pass a client-selected recipient. The fixed message omits
+contact information, diagnosis and rejection reasons. Confirm event names,
+recipient selection, transaction handling and duplicate prevention before
+connecting the inbox to operational workflows.
