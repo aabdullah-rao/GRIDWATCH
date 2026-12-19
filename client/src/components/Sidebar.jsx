@@ -1,0 +1,77 @@
+import { NavLink } from 'react-router';
+
+const navigationGroups = [
+  {
+    title: 'Overview',
+    items: [{ label: 'Dashboard', to: '/dashboard' }],
+  },
+  {
+    title: 'Operations',
+    items: [
+      { label: 'Outages' },
+      { label: 'Field Crews' },
+      { label: 'Work Orders' },
+    ],
+  },
+  {
+    title: 'Infrastructure',
+    items: [
+      { label: 'Assets' },
+      { label: 'Service Areas' },
+      { label: 'Inspections' },
+    ],
+  },
+  {
+    title: 'Monitoring',
+    items: [{ label: 'Notifications' }, { label: 'Reports' }],
+  },
+  {
+    title: 'System',
+    items: [{ label: 'Administration' }],
+  },
+];
+
+export default function Sidebar({ isMobileOpen = false, onClose }) {
+  return (
+    <aside
+      id="sidebar"
+      className={isMobileOpen ? 'sidebar sidebar--mobile-open' : 'sidebar'}
+    >
+      <div className="sidebar__header">
+        <span className="sidebar__brand">GridWatch</span>
+        {isMobileOpen && onClose && (
+          <button type="button" className="sidebar__close" onClick={onClose}>
+            Close navigation
+          </button>
+        )}
+      </div>
+
+      <nav className="sidebar__nav" aria-label="Main navigation">
+        {navigationGroups.map(({ title, items }) => (
+          <section className="sidebar__group" key={title}>
+            <h2 className="sidebar__heading">{title}</h2>
+            <ul className="sidebar__list">
+              {items.map(({ label, to }) => (
+                <li className="sidebar__item" key={label}>
+                  {to ? (
+                    <NavLink
+                      to={to}
+                      className="sidebar__link"
+                      onClick={isMobileOpen ? onClose : undefined}
+                    >
+                      {label}
+                    </NavLink>
+                  ) : (
+                    <span className="sidebar__unavailable">
+                      {label} <span className="sidebar__status">(Unavailable)</span>
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))}
+      </nav>
+    </aside>
+  );
+}
