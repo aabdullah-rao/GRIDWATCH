@@ -13,7 +13,8 @@
     "migration:revert": "typeorm migration:revert -d src/config/data-source.js",
     "migration:show": "typeorm migration:show -d src/config/data-source.js",
     "seed:roles": "node src/database/seeds/roles.seed.js",
-    "test:database": "node --test --test-concurrency=1 test/identity.database.test.js test/infrastructure.database.test.js test/outage.database.test.js test/crew.database.test.js test/assignment.database.test.js",
+    "seed:root-causes": "node src/database/seeds/root-cause-categories.seed.js",
+    "test:database": "node --test --test-concurrency=1 test/identity.database.test.js test/infrastructure.database.test.js test/outage.database.test.js test/crew.database.test.js test/assignment.database.test.js test/diagnosis.database.test.js",
     "seed:infrastructure": "node src/database/seeds/infrastructure.seed.js"
   },
   "keywords": [],
