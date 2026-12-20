@@ -1,0 +1,74 @@
+:root {
+  color-scheme: light;
+  --page: #fff7ee;
+  --sidebar: #fffaf3;
+  --header: #fffdf9;
+  --surface: #fffdfa;
+  --text: #101b35;
+  --text-secondary: #50566a;
+  --border: #ead9c7;
+  --control-border: #91694e;
+  --brand: #f56600;
+  --brand-secondary: #ffac26;
+  --brand-text: #963700;
+  --focus: #953500;
+  --selected: #ffe5c7;
+  --selected-text: #802e00;
+  --shadow: 0 6px 20px #7336000d;
+  --brand-gradient: linear-gradient(135deg, var(--brand-secondary), var(--brand));
+  --art: url('../assets/illustrations/grid-hero-light.webp');
+  --hero-base: #fff4e6;
+  --wordmark: #ca4d00;
+  --action-light: linear-gradient(115deg, #bb4200, #c34b00);
+  --active-light: linear-gradient(120deg, #ffe1bb, #fff0df);
+  --action-dark: linear-gradient(115deg, #43117b, #220932 65%, #842445);
+  --active-dark: linear-gradient(115deg, #8413eb, #34045e);
+  --action: var(--action-light);
+  --active: var(--active-light);
+  --hero-title: var(--text);
+  --highlight: 4%;
+  --card-tint: 9%;
+  --edge: 21%;
+  --glow: none;
+
+  /* Foregrounds for operational labels and icons on card surfaces. */
+  --outages: #bc1534;
+  --crews: #7920c3;
+  --assets: #095eb9;
+  --maintenance: #a84200;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #070310;
+  --sidebar: #0c0617;
+  --header: #10081d;
+  --surface: #10071e;
+  --text: #faf7ff;
+  --text-secondary: #c9bddc;
+  --border: #38234d;
+  --control-border: #9179ad;
+  --brand: #a32aff;
+  --brand-secondary: #ff881e;
+  --brand-text: #d598ff;
+  --focus: #e2b4ff;
+  --selected: #52148c;
+  --selected-text: #ffffff;
+  --shadow: 0 4px 20px #851cff14;
+  --brand-gradient: linear-gradient(135deg, #de81ff, var(--brand));
+  --art: url('../assets/illustrations/grid-hero-dark.webp');
+  --hero-base: #090318;
+  --wordmark: var(--brand-secondary);
+  --action: var(--action-dark);
+  --active: var(--active-dark);
+  --hero-title: #bd60ff;
+  --highlight: 16%;
+  --card-tint: 10%;
+  --edge: 46%;
+  --glow: drop-shadow(0 0 6px currentColor);
+
+  --outages: #ff637e;
+  --crews: #ca89ff;
+  --assets: #53baff;
+  --maintenance: #ff982f;
+}
