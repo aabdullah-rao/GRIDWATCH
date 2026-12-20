@@ -1,3 +1,5 @@
+import Brand from './Brand.jsx';
+import Icon from './Icon.jsx';
 import { NavLink } from 'react-router';
 
 const navigationGroups = [
@@ -38,7 +40,7 @@ export default function Sidebar({ isMobileOpen = false, onClose }) {
       className={isMobileOpen ? 'sidebar sidebar--mobile-open' : 'sidebar'}
     >
       <div className="sidebar__header">
-        <span className="sidebar__brand">GridWatch</span>
+        <Brand />
         {isMobileOpen && onClose && (
           <button type="button" className="sidebar__close" onClick={onClose}>
             Close navigation
@@ -59,10 +61,11 @@ export default function Sidebar({ isMobileOpen = false, onClose }) {
                       className="sidebar__link"
                       onClick={isMobileOpen ? onClose : undefined}
                     >
-                      {label}
+                      <Icon name={label} />{label}
                     </NavLink>
                   ) : (
-                    <span className="sidebar__unavailable">
+                    <span className="sidebar__unavailable" title="Unavailable">
+                      <Icon name={label} />
                       {label} <span className="sidebar__status">(Unavailable)</span>
                     </span>
                   )}

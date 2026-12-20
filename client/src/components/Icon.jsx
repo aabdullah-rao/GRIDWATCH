@@ -1,0 +1,34 @@
+const paths = {
+  eye: 'M2 12Q12-4 22 12 12 28 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0Z',
+  eyeOff: 'M3 3l18 18M9 5q7-2 13 7l-3 4M5 8l-3 4q6 9 14 6M10 10a3 3 0 0 0 4 4',
+  mail: 'M2 5h20v14H2ZM2 6l10 7 10-7',
+  lock: 'M5 10h14v11H5ZM8 10V7a4 4 0 0 1 8 0v3m-4 4v3',
+  Dashboard: 'M3 10 12 2l9 8v11h-6v-7H9v7H3Z',
+  Outages: 'M10.7 4a1.5 1.5 0 0 1 2.6 0L22 19a1.4 1.4 0 0 1-1.3 2H3.3A1.4 1.4 0 0 1 2 19ZM12 9v5m0 3v.3',
+  'Field Crews': 'M15 7a3 3 0 1 1-6 0 3 3 0 0 1 6 0ZM6 21v-2a6 6 0 0 1 12 0v2ZM7 8a2 2 0 1 1-4 0 2 2 0 0 1 4 0Zm14 0a2 2 0 1 1-4 0 2 2 0 0 1 4 0ZM6 13H5a4 4 0 0 0-4 4v2h2m15-6h1a4 4 0 0 1 4 4v2h-2',
+  'Work Orders': 'M8 5H4v17h16V5h-4M8 3h8v4H8ZM8 12h8m-8 5h6',
+  Assets: 'M2 7l10-5 10 5-10 5ZM2 12l10 5 10-5M2 17l10 5 10-5',
+  'Service Areas': 'M20 10q0 5-8 12Q4 15 4 10a8 8 0 1 1 16 0Zm-5 0a3 3 0 1 1-6 0 3 3 0 1 1 6 0Z',
+  Inspections: 'M12 2 3 6v6q0 6 9 10 9-4 9-10V6ZM8 12l3 3 5-6',
+  Notifications: 'M5 10a7 7 0 0 1 14 0q0 5 2 7H3q2-2 2-7ZM10 21h4',
+  Reports: 'M3 14h4v7H3ZM10 9h4v12h-4ZM17 3h4v18h-4Z',
+  Administration: 'M10 2h4l.7 3 2 .9 2.7-1.1 2 3.4-2.3 2v3.6l2.3 2-2 3.4-2.7-1.1-2 .9-.7 3h-4l-.7-3-2-.9-2.7 1.1-2-3.4 2.3-2v-3.6l-2.3-2 2-3.4 2.7 1.1 2-.9ZM15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z',
+  wrench: 'M14 3a6 6 0 0 0-5 8L2.5 18a2.5 2.5 0 0 0 3.5 3.5l7-6.5a6.5 6.5 0 0 0 8-8l-4 4-4-4 4-4Q15 2 14 3Z',
+  history: 'M2 4v6h6M3 10a9.5 9.5 0 1 1 2 8M12 7v6l4 2',
+  map: 'M2 6l7-3 6 3 7-3v15l-7 3-6-3-7 3ZM9 3v15m6-12v15',
+  calendar: 'M3 5h18v16H3ZM7 2v6m10-6v6M3 11h18m-13 5h.1m4 0h.1m4 0h.1',
+  clock: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM12 6v6l4 2',
+  arrow: 'M3 12h18m-7-7 7 7-7 7',
+  menu: 'M3 5h18M3 12h18M3 19h18',
+  close: 'M5 5l14 14M19 5 5 19',
+  bolt: 'M17 1 4 14h7l-4 9L21 9h-8Z',
+};
+
+export default function Icon({ name }) {
+  return (
+    <svg className="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none"
+      stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+      <path d={paths[name]} />
+    </svg>
+  );
+}

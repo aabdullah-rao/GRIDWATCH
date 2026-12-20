@@ -10,7 +10,20 @@
       content="GridWatch - Utility Outage, Field Crew, Asset Inspection and Preventive Maintenance Platform."
     />
 
-    <meta name="theme-color" content="#f5f7fb" />
+    <meta name="theme-color" content="#fff7ee" />
+    <script>
+      // Resolve before styles load. Keep in sync with src/theme/theme.js.
+      let savedTheme;
+      try {
+        savedTheme = localStorage.getItem('gridwatch-theme');
+      } catch {
+        // Storage may be disabled.
+      }
+      const dark = savedTheme === 'dark' ||
+        (savedTheme !== 'light' && window.matchMedia?.('(prefers-color-scheme: dark)').matches);
+      document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+    </script>
+    <link rel="stylesheet" href="/src/index.css" />
 
     <title>GridWatch | Utility Management Platform</title>
   </head>

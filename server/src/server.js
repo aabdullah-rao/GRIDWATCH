@@ -1,4 +1,5 @@
 import { once } from 'node:events';
+import { validateAuthConfig } from './utils/jwt.js';
 import app from './app.js';
 import env from './config/env.js';
 import dataSource from './config/data-source.js';
@@ -16,6 +17,7 @@ const closeDatabase = async () => {
 };
 
 try {
+  validateAuthConfig();
   await dataSource.initialize();
   const server = app.listen(env.PORT);
   await once(server, 'listening');
