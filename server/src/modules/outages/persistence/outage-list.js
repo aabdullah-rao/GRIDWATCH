@@ -1,6 +1,6 @@
 import db from '../../../config/data-source.js';
 import Outage from '../../../database/entities/outage.entity.js';
-import { validBigIntId } from '../controllers/controller-helpers.js';
+import { validBigIntId, outageOverview } from '../controllers/controller-helpers.js';
 
 const fields = [
   'outage_id', 'outage_reference', 'outage_type', 'priority',
@@ -13,9 +13,26 @@ function denyAccess() {
   throw error;
 }
 
-export const createReadList = (resolveOutageIds, dataSource = db) => async (scope, options) => {
+function checkScope(scope, resolveOutageIds) {
   // Only the backend can issue a scope token. The resolver must recognize it.
   if (typeof scope !== 'symbol' || typeof resolveOutageIds !== 'function') denyAccess();
+}
+
+async function scopedQuery(manager, scope, resolveOutageIds, id) {
+  const ids = await resolveOutageIds(manager, scope);
+  if (!Array.isArray(ids)) denyAccess();
+  for (const allowedId of ids) {
+    if (!validBigIntId(allowedId)) denyAccess();
+  }
+  if (ids.length === 0 || (id !== undefined && !ids.includes(id))) return null;
+
+  return manager.getRepository(Outage).createQueryBuilder('outage')
+    .select(fields.map(field => 'outage.' + field))
+    .where('outage.outage_id = ANY(:ids)', { ids });
+}
+
+export const createReadList = (resolveOutageIds, dataSource = db) => async (scope, options) => {
+  checkScope(scope, resolveOutageIds);
 
   const { offset, limit, search } = options;
   if (!Number.isSafeInteger(offset) || offset < 0 ||
@@ -25,16 +42,8 @@ export const createReadList = (resolveOutageIds, dataSource = db) => async (scop
 
   // Keep authorization, count and page on one snapshot.
   return dataSource.transaction('REPEATABLE READ', async manager => {
-    const ids = await resolveOutageIds(manager, scope);
-    if (!Array.isArray(ids)) denyAccess();
-    for (const id of ids) {
-      if (!validBigIntId(id)) denyAccess();
-    }
-    if (ids.length === 0) return { records: [], total: 0 };
-
-    const query = manager.getRepository(Outage).createQueryBuilder('outage')
-      .select(fields.map(field => 'outage.' + field))
-      .where('outage.outage_id = ANY(:ids)', { ids });
+    const query = await scopedQuery(manager, scope, resolveOutageIds);
+    if (!query) return { records: [], total: 0 };
 
     if (search) {
       // PostgreSQL ILIKE uses backslash to escape literal %, _ and backslash.
@@ -60,5 +69,24 @@ export const createReadList = (resolveOutageIds, dataSource = db) => async (scop
       return item;
     });
     return { records, total };
+  });
+};
+
+export const createReadDetail = (resolveOutageIds, dataSource = db) => async (id, scope) => {
+  if (!validBigIntId(id)) {
+    const error = new Error('Invalid outage identifier.');
+    error.status = 400;
+    throw error;
+  }
+  checkScope(scope, resolveOutageIds);
+
+  return dataSource.transaction('REPEATABLE READ', async manager => {
+    const query = await scopedQuery(manager, scope, resolveOutageIds, id);
+    if (!query) return null;
+
+    const row = await query.andWhere('outage.outage_id = :id', { id }).getOne();
+    if (row === null) return null;
+    if (row?.outage_id !== id) throw new TypeError('Unexpected outage identifier.');
+    return outageOverview(row);
   });
 };

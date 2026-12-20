@@ -1,3 +1,5 @@
+import { validListFields } from '../validators/outage.validator.js';
+
 export const validBigIntId = (id) => {
   if (typeof id !== 'string' || !/^[1-9]\d{0,18}$/.test(id)) return false;
   return BigInt(id) <= 9223372036854775807n;
@@ -69,3 +71,30 @@ const historyEntry = (entry, fields) => {
   }
   return result;
 };
+
+export function outageOverview(row) {
+  if (!validBigIntId(row?.outage_id) || typeof row.outage_reference !== 'string' ||
+      !row.outage_reference.trim() || !validListFields(row)) {
+    throw new TypeError('Invalid outage overview.');
+  }
+
+  const created = row.created_at;
+  if (!(created instanceof Date) &&
+      (typeof created !== 'string' || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d{1,3})?Z$/.test(created))) {
+    throw new TypeError('Invalid outage creation timestamp.');
+  }
+  const timestamp = new Date(created).toISOString();
+  if (typeof created === 'string' && !timestamp.startsWith(created.slice(0, 19))) {
+    throw new TypeError('Invalid outage creation timestamp.');
+  }
+
+  return {
+    outage_id: row.outage_id,
+    outage_reference: row.outage_reference,
+    outage_type: row.outage_type,
+    priority: row.priority,
+    severity: row.severity,
+    current_status: row.current_status,
+    created_at: timestamp,
+  };
+}

@@ -139,10 +139,8 @@ test('forwards persistence failures to error middleware without responding', asy
   assert.equal(res.body, undefined);
 });
 
-const params = { outageId: 'opaque-ref' };
+const params = { outageId: '9223372036854775807' };
 const scope = Symbol('authorized scope');
-const visible = { description: 'Power interruption' };
-const record = { ...visible, customer_phone: 'restricted' };
 const grant = (project) => ({ allowed: true, scope, project });
 const isValidId = (id) => id === params.outageId;
 
@@ -265,13 +263,15 @@ test('list forwards malformed results and projections without sending misleading
   }
 });
 
+const record = { ...listRow, customer_phone: 'restricted', description: 'private' };
+
 test('returns only authorized detail fields for the validated reference', async () => {
   const handler = getOutageController({
     isValidId,
     authorizeDetail: async (caller, id) => {
       assert.equal(caller, user);
       assert.equal(id, params.outageId);
-      return grant(({ description }) => ({ description }));
+      return grant(row => row);
     },
     readDetail: async (id, filter) => {
       assert.equal(id, params.outageId);
@@ -283,7 +283,7 @@ test('returns only authorized detail fields for the validated reference', async 
   await handler({ user, params }, res, assert.fail);
   assert.equal(res.statusCode, 200);
   assert.deepEqual(res.body, {
-    success: true, message: 'Outage retrieved.', data: visible,
+    success: true, message: 'Outage retrieved.', data: listRow,
   });
 });
 
@@ -337,7 +337,7 @@ for (const [name, factory] of [
 
 test('detail rejects missing, blank and validator-rejected IDs before authorization', async () => {
   const handler = getOutageController({ isValidId, authorizeDetail: assert.fail });
-  for (const outageId of [undefined, ' ', 'invalid-ref']) {
+  for (const outageId of [undefined, ' ', 'invalid-ref', '42']) {
     const res = makeResponse();
     await handler({ user, params: { outageId } }, res, assert.fail);
     assert.equal(res.statusCode, 400);

@@ -11,7 +11,7 @@ The [registration controller](controllers/outage.controller.js) calls
 [prepareOutageData](services/outage.service.js) and an injected save operation.
 Registration, listing, detail, classification, assessment, affected resource association,
 status update and history controllers are implemented and unit tested
-with injected dependencies. Registration and listing have TypeORM adapters. Production wiring is pending.
+with injected dependencies. Registration, listing and detail have TypeORM adapters. Production wiring is pending.
 [prepareStatusChange](services/outage-status.service.js) prepares history
 entries for the persistence adapter. The other nine operations are in the
 [crew](controllers/crew-assignment.controller.js) and
@@ -142,7 +142,7 @@ sections below give their own readiness checks.
 | --- | --- |
 | Register | Connect the create permission, registration policy and audit storage. Verify rollback in PostgreSQL. |
 | List | Connect the approved scope resolver and verify scoped counts and pages in PostgreSQL. |
-| Details | Confirm identifier format, customer field visibility and 403 versus 404 handling. |
+| Details | Connect trusted record authorization and verify overview queries in PostgreSQL. |
 | Classify | Decide whether to expose a separate route and align permissions with status and assessment writes. |
 | Assessment | Approve partial update behaviour and conditional writes. |
 | Associate resources | Approve outage relationships, area derivation and uniqueness enforcement. |
@@ -252,8 +252,7 @@ frontend never supplies an authorization scope, identity or field selection.
 
 Production wiring requires approved role and record visibility rules,
 field disclosure rules, trusted authorization and scoped database reads.
-Confirm whether denied and missing references should remain distinguishable
-before exposing the detail endpoint.
+Detail lookups hide whether an out-of-scope record exists.
 
 ## List outages
 
@@ -356,20 +355,62 @@ version fields and record-specific allowed actions.
 
 ## Get outage details
 
-`GET /api/outages/:outageId` loads one report. No body or query parameters.
-The implemented `getOutageController` requires a nonblank path string and
-an injected `isValidId(outageId)` returning true. The final identifier
-format is pending approval. There is no default format or coercion.
-Invalid references return 400 before `authorizeDetail(user, outageId)`.
-After authorization, `readDetail(outageId, scope)` returning null or
-undefined yields 404. If `project(record)` withholds the result by returning
-null or undefined, the controller returns 403 with no record data.
-Requires an outage lookup. Registration returns a decimal-string outage_id. Listing also returns outage_id as a decimal string. Customer data visibility is pending.
-Example 200
+`GET /api/outages/:outageId` is prepared but unmounted. Use the internal
+`outage_id` from registration or listing, a positive decimal BIGINT string
+without leading zeros, up to `9223372036854775807`. The public
+`outage_reference` is not a route ID. No request body or query parameters.
+
+Example request and HTTP 200 response
+
+```http
+GET /api/outages/21
+```
 
 ```json
-{"success":true,"message":"Outage retrieved.","data":{"description":"Power interruption","priority":"high","severity":"major"}}
+{
+  "success": true,
+  "message": "Outage retrieved.",
+  "data": {
+    "outage_id": "21",
+    "outage_reference": "33463f11-8ee0-41d2-95ca-8dc17c7e81b2",
+    "outage_type": "unplanned",
+    "priority": "high",
+    "severity": "major",
+    "current_status": "Under Review",
+    "created_at": "2026-12-01T12:00:00.000Z"
+  }
+}
 ```
+
+Before mounting, require authentication, `outages.read` and approved
+record-level checks. `authorizeDetail(req.user, outageId)` must grant access
+with a trusted scope and a projection. Inject `createReadDetail(resolveOutageIds)`
+from [the shared read adapter](persistence/outage-list.js) as
+`readDetail(outageId, scope)`. It reuses the listing scope token and resolver
+in a REPEATABLE READ transaction. An empty scope result or an ID outside
+the allowed set returns null without an existence lookup. Otherwise the
+query binds both the internal ID and permitted ID array. Only the seven
+fields above are selected. The controller checks the ID before and after
+projection and never returns the raw entity.
+
+- 400 for invalid IDs, supplied bodies or query parameters. An injected
+  identifier check may further restrict the valid BIGINT range.
+- 401 for missing or invalid authenticated identity.
+- 403 for denied or incomplete grants, invalid scopes or a withheld projection.
+- 404 with `Outage not found.` for both absent and out-of-scope rows.
+- Malformed results, mismatched IDs and database errors go to error middleware.
+
+Only `created_at` is included and required, formatted in UTC. It never stands
+in for `reported_at`. The entity also has nullable `planned_start_at`,
+`estimated_restoration_at`, `actual_restoration_at` and `restoration_type`.
+These fields and `reported_at` are excluded pending approval. Preserve null
+for optional values if approved later. Description, customer information,
+reporter identity, metadata and version fields are excluded.
+
+Related areas, zones, assets, crews, diagnosis, repair, restoration and
+activity histories and per-record actions remain separate work. Production
+scope and field-access integration and PostgreSQL verification are pending.
+Isolated tests exercise mocked queries only.
 
 ## Classify an outage
 
