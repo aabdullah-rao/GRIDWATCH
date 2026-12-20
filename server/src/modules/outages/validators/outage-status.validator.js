@@ -32,6 +32,11 @@ const allowedTransitions = {
   Restored: ['Closed'],
 };
 
+// Include terminal statuses, which only appear as transition targets.
+export const outageStatuses = new Set([
+  ...Object.keys(allowedTransitions), ...Object.values(allowedTransitions).flat(),
+]);
+
 export const validateStatusTransition = (
   currentStatus,
   nextStatus

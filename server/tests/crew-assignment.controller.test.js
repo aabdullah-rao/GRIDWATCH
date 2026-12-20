@@ -8,7 +8,7 @@ import {
   getCrewAssignmentHistoryController,
 } from '../src/modules/outages/controllers/crew-assignment.controller.js';
 
-const user = { id: 7 };
+const user = { user_id: '7' };
 const outageId = 'outage-ref';
 const crewId = 5;
 const scope = Symbol('authorized pair');
@@ -174,10 +174,10 @@ test('reassignment creates a fresh Pending assignment and leaves the rejected re
   const history = args[4];
   assert.ok(Number.isFinite(Date.parse(history.acted_at)));
   assert.deepEqual(args, [outageId, assignmentId, token, {
-    crew_id: crewId, status: 'Pending', assigned_by: user.id, rejection_reason: null,
+    crew_id: crewId, status: 'Pending', assigned_by: user.user_id, rejection_reason: null,
   }, {
     from_status: 'Awaiting Crew', to_status: 'Crew Assigned',
-    acted_by: user.id, acted_at: history.acted_at, reason: null,
+    acted_by: user.user_id, acted_at: history.acted_at, reason: null,
   }, scope]);
   assert.equal(previous.status, 'Rejected');
   assert.equal(previous.rejection_reason, 'Unsafe site');
@@ -295,10 +295,10 @@ test('rejection commits both histories and returns the outage to Awaiting Crew w
   assert.ok(Number.isFinite(Date.parse(outage.acted_at)));
   assert.deepEqual(args, [outageId, assignmentId, token, {
     from_status: 'Pending', to_status: 'Rejected', rejection_reason: 'Unsafe site',
-    acted_by: user.id, acted_at: assignment.acted_at,
+    acted_by: user.user_id, acted_at: assignment.acted_at,
   }, {
     from_status: 'Crew Assigned', to_status: 'Awaiting Crew',
-    acted_by: user.id, acted_at: outage.acted_at, reason: null,
+    acted_by: user.user_id, acted_at: outage.acted_at, reason: null,
   }, scope]);
   assert.equal(f.res.statusCode, 200);
   assert.deepEqual(f.res.body, {
@@ -430,7 +430,7 @@ test('acceptance records the authenticated actor and assignment history without 
   const history = args[3];
   assert.ok(Number.isFinite(Date.parse(history.acted_at)));
   assert.deepEqual(args, [outageId, assignmentId, token, {
-    from_status: 'Pending', to_status: 'Accepted', acted_by: user.id, acted_at: history.acted_at,
+    from_status: 'Pending', to_status: 'Accepted', acted_by: user.user_id, acted_at: history.acted_at,
   }, scope]);
   assert.equal(f.res.statusCode, 200);
   assert.deepEqual(f.res.body, {
@@ -529,11 +529,11 @@ test('creates a Pending assignment and records the authorized outage transition 
   assert.equal(revision, token);
   assert.equal(writeScope, scope);
   const data = { crew_id: crewId, status: 'Pending' };
-  assert.deepEqual(assignment, { ...data, assigned_by: user.id, rejection_reason: null });
+  assert.deepEqual(assignment, { ...data, assigned_by: user.user_id, rejection_reason: null });
   assert.ok(Number.isFinite(Date.parse(history.acted_at)));
   assert.deepEqual(history, {
     from_status: 'Awaiting Crew', to_status: 'Crew Assigned',
-    acted_by: user.id, acted_at: history.acted_at, reason: null,
+    acted_by: user.user_id, acted_at: history.acted_at, reason: null,
   });
   assert.equal(f.res.statusCode, 201);
   assert.deepEqual(f.res.body, { success: true, message: 'Crew assigned.', data });

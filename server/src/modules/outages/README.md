@@ -2,7 +2,7 @@
 
 **17 prepared controllers. No production routes are mounted.** The handlers
 run in isolated tests with injected dependencies. Methods, paths, role grants
-and final wire formats are provisional. The examples show controller behaviour
+and wire formats are provisional except for the agreed registration and listing responses. The examples show controller behaviour
 with sample adapter outputs. They make no promise of a live server or schema.
 
 ## Implementation and access
@@ -11,18 +11,21 @@ The [registration controller](controllers/outage.controller.js) calls
 [prepareOutageData](services/outage.service.js) and an injected save operation.
 Registration, listing, detail, classification, assessment, affected resource association,
 status update and history controllers are implemented and unit tested
-with injected dependencies. Production persistence is pending.
+with injected dependencies. Registration, listing, detail and status history have TypeORM adapters. Production wiring is pending.
 [prepareStatusChange](services/outage-status.service.js) prepares history
 entries for the persistence adapter. The other nine operations are in the
 [crew](controllers/crew-assignment.controller.js) and
 [diagnosis](controllers/diagnosis.controller.js) controllers.
 
-Every operation below requires a verified user. Abdullah's authentication
-transport and identity contract are pending. All controllers provisionally read
-`req.user.id`. Never send reporter or actor identity in JSON. The
-[role seed](../../database/seeds/roles.seed.js) defines roles without an
-outage access matrix. **Pending** means the team must approve allowed roles
-and record visibility for that operation. No role has implied access.
+All 17 operations use the [approved authentication contract](../../../AUTH_INTEGRATION.md).
+Run `authenticate` before each handler. The shared helper reads only
+`req.user.user_id`, a positive decimal string from `"1"` to `"9223372036854775807"`
+without leading zeros. It uses BigInt only to check the range and returns
+the original string. A missing or invalid identity returns 401. The legacy
+`id` property and client-supplied actor claims cannot establish identity.
+
+Permission gates, record visibility and workflow checks remain separate.
+**Pending** means the team must confirm access before connecting the route.
 
 ## Rabbia — request and response guide
 
@@ -30,7 +33,7 @@ Each link opens the operation's path template, body, success JSON, errors
 and dependency contract. The request column supplies a concrete example
 using outage 21, assignment 8, diagnosis 12 and zone 4. Substitute authorized
 references from the backend. Examples are independent scenarios. Use the
-linked example body unless the row says **none**. No query keys are defined.
+linked example body unless the row says **none**. Only listing accepts query parameters.
 
 Actors are workflow intentions from SAD UC-02–05 and §§5.2–5.3. They do
 not resolve the broader access matrix in §3 or confer permissions. **Pending**
@@ -84,12 +87,8 @@ revision together. A token must detect intervening changes even if the state
 later returns to its original value. Use the same authorization scope when
 reading and writing.
 
-- Registration alone calls `persistOutage(preparedData)` and returns its
-  resolved value directly. The adapter must throw on failure and return only
-  safe saved fields on success. Agree on a unique reference, initial history
-  and affected links in the creation transaction. The current report input
-  has no zone or asset IDs. Separate link requests cannot guarantee atomic
-  registration with affected records.
+- Registration calls `persistOutage(preparedData)`. See [registration](#register-an-outage)
+  for the transaction and six-field response. Zone and asset links are separate operations.
 - For revision-based writes recheck access, record links, current state and
   revision within the transaction. Roll back on failure. Return `committed`
   only after success, `conflict` for stale state and `duplicate` only where
@@ -111,7 +110,7 @@ reading and writing.
 
 ### Abdullah — identity, permission and audit
 
-- Authenticate before every handler. Supply a verified, nonblank `req.user.id`
+- Authenticate before every handler. Supply the verified `req.user.user_id`
   and the trusted user context. Protect registration explicitly because its
   controller only checks identity. Agree on public versus internal identifiers.
 - Status and classification checks require literal `true`. Field steps
@@ -130,7 +129,7 @@ reading and writing.
 ### Entire team — decisions before production
 
 Confirm route names, role grants, auth transport, ID discovery, read projections,
-pagination, error conventions and timezones with Rabbia. Resolve crew leader
+history pagination, error conventions and timezones with Rabbia. Resolve crew leader
 versus member access, active crew cardinality, rejection coverage and replacement
 policy. Decide whether arrival is recorded independently, what repair evidence
 is mandatory, how temporary restoration works and who may close an outage.
@@ -141,14 +140,14 @@ sections below give their own readiness checks.
 
 | Operation | Required before production |
 | --- | --- |
-| Register | Enforce create permission, approve initial state and history, and return only safe fields from the save adapter. |
-| List | Scope queries and projections, agree on filters and pagination. |
-| Details | Confirm identifier format, customer field visibility and 403 versus 404 handling. |
+| Register | Connect the create permission, registration policy and audit storage. Verify rollback in PostgreSQL. |
+| List | Connect the approved scope resolver and verify scoped counts and pages in PostgreSQL. |
+| Details | Connect trusted record authorization and verify overview queries in PostgreSQL. |
 | Classify | Decide whether to expose a separate route and align permissions with status and assessment writes. |
 | Assessment | Approve partial update behaviour and conditional writes. |
 | Associate resources | Approve outage relationships, area derivation and uniqueness enforcement. |
 | Change status | Verify transition authorization and atomic history writes under concurrency. |
-| Read history | Approve actor visibility, reason redaction, ordering and pagination. |
+| Read history | Connect the history disclosure policy and verify PostgreSQL ordering. Actors and reasons remain private. |
 
 Integration requires verified identity, authorization, scoped persistence,
 protected routes and database-backed tests. Unit mocks cannot verify rollback,
@@ -186,7 +185,7 @@ Example registration error (400) with other required values valid
 
 ## Register an outage
 
-`POST /api/outages` submits a new report. Only the controller is implemented.
+`POST /api/outages` creates a New outage. The controller and adapter are ready for isolated use.
 Example request
 
 ```json
@@ -202,27 +201,46 @@ with all four fields above. Use these exact values.
 | description | Nonblank string, trimmed on preparation |
 | priority | low, medium, high, critical |
 | severity | minor, moderate, major, critical |
-| customer_name, customer_phone | Optional strings or null |
-| customer_email | Optional email string matching the validator or null |
+| customer_name, customer_phone | Optional strings or null, at most 120 and 30 characters respectively after trimming |
+| customer_email | Optional valid email up to 254 characters or null |
 | planned_start_at, estimated_restoration_at | Optional date strings accepted by Date.parse or null |
 
 Omitted optional fields become null. The controller ignores body
 `reported_by`. Invalid input returns 400. Saving requires an outage record
-linked to a verified user. The initial status and history policy are pending.
-The controller returns the saved result in `data`. Example 201 with illustrative data
+linked to the verified `req.user.user_id`. Example HTTP 201 after commit
 
 ```json
-{"success":true,"message":"Outage created successfully.","data":{"outage_type":"unplanned","description":"Power interruption","priority":"high","severity":"major"}}
+{"success":true,"message":"Outage created successfully.","data":{"outage_id":"21","outage_reference":"33463f11-8ee0-41d2-95ca-8dc17c7e81b2","outage_type":"unplanned","priority":"high","severity":"major","current_status":"New"}}
 ```
+
+Only these six data fields are public. BIGINT IDs remain decimal strings.
+Customer information, reporter identity and database metadata stay private.
+
+The [registration adapter](persistence/outage-registration.js) uses the existing
+DataSource. Inject `createPersistOutage(authorizeRegistration)` into the controller.
+Before mounting, require trusted requests, authentication and `outages.create`.
+The injected policy must check registration access in the transaction using
+`(manager, reporterId, preparedData)`. Only explicit true permits a write.
+Shared scope policy wiring and persistent audit logging remain pending.
+
+One READ COMMITTED transaction saves the outage with a generated UUID and
+status New, then inserts initial history from null to New with the same reporter
+as changed_by. Any failure rejects the transaction. Only PostgreSQL 23505 on
+the outage reference constraint triggers a fresh transaction with a new UUID
+(three total attempts). The controller waits for commit before sending 201.
+New to Reported requires separate authorization (`outages.submit_report`).
+Associate zones and assets separately after registration.
+
+Isolated tests mock TypeORM. Verify real generated IDs, constraints, rollback
+and concurrency against PostgreSQL before enabling the route.
 
 ## Read controller dependencies
 
 These are internal injection contracts for the unmounted handlers. The
 frontend never supplies an authorization scope, identity or field selection.
 
-- All read handlers require a nonblank authenticated user ID (401 if missing)
-  and reject a supplied body or any query keys (400). No pagination defaults
-  or filters are applied.
+- All read handlers require a valid authenticated user ID (401 if missing or invalid)
+  and reject a supplied body (400). Detail and history reject all query keys.
 - Authorization receives the verified user context. For detail and history it also
   receives the validated reference. A grant must contain `allowed: true`,
   a non-null `scope` and a `project` function. Denied or incomplete grants
@@ -234,40 +252,221 @@ frontend never supplies an authorization scope, identity or field selection.
 
 Production wiring requires approved role and record visibility rules,
 field disclosure rules, trusted authorization and scoped database reads.
-Confirm whether denied and missing references should remain distinguishable
-before exposing the detail endpoint.
+Detail lookups hide whether an out-of-scope record exists.
 
 ## List outages
 
-`GET /api/outages` loads reports visible to the caller. No body.
-The implemented `listOutagesController` calls `authorizeList(user)`, then
-`readList(scope)` and `project(records)` to produce the response array.
-Filters, pagination, ordering and
-their validation require approval. An empty result is a successful list.
-Shared errors apply. Requires readable outage records and visibility rules.
-Example 200
+`GET /api/outages` accepts no body. The controller validates the following
+query parameters. The TypeORM adapter is implemented. Production authorization and route wiring are pending.
+
+| Parameter | Accepted values |
+| --- | --- |
+| page | Positive decimal integer, default 1 |
+| limit | Positive decimal integer, default 20, maximum 100 |
+| search | Trimmed, case-insensitive literal substring of outage_reference only. Empty means no search |
+| outage_type | planned, unplanned |
+| priority | low, medium, high, critical |
+| severity | minor, moderate, major, critical |
+| current_status | New, Reported, Under Review, Classified, Awaiting Crew, Crew Assigned, Response In Progress, Repair In Progress, Pending Restoration Approval, Restored, Closed, Cancelled |
+
+Combine filters with AND. Enum spelling and case must match. Example request
+
+```http
+GET /api/outages?page=1&limit=20&search=33463F&outage_type=unplanned&priority=high&severity=major&current_status=Under%20Review
+```
+
+Example HTTP 200 with top-level Service Areas pagination metadata
 
 ```json
-{"success":true,"message":"Outages retrieved.","data":[]}
+{
+  "success": true,
+  "message": "Outages retrieved.",
+  "data": [{
+    "outage_id": "9223372036854775807",
+    "outage_reference": "33463f11-8ee0-41d2-95ca-8dc17c7e81b2",
+    "outage_type": "unplanned",
+    "priority": "high",
+    "severity": "major",
+    "current_status": "Under Review",
+    "created_at": "2026-12-01T12:00:00.000Z"
+  }],
+  "meta": { "page": 1, "limit": 20, "total": 1, "totalPages": 1 }
+}
 ```
+
+Invalid queries return 400 with `{"success":false,"message":"Invalid outage list query.","data":null}`.
+Use each key once. Arrays, nested values, unknown keys (including actor and
+sort keys), invalid enums, signs, leading zeros, fractions, unsafe integers
+and unsafe offsets are rejected. Missing identity returns 401. Denied or
+incomplete grants return 403 before persistence.
+
+1. Require authentication and the `outages.read` gate when wiring the route.
+   `authorizeList(req.user)` must supply an allowed grant, scope and projection.
+2. `readList(scope, options)` receives numeric page, limit and offset
+   (`(page - 1) * limit`), trimmed search and only the supplied enum filters.
+   Apply record access **before** filters, counting and pagination. Return
+   `{ records, total }` from the same authorized, filtered set. Count all
+   matches before paging. Order by `created_at DESC, outage_id DESC` for
+   newest first with deterministic ties. No client sorting.
+3. `grant.project(records)` must preserve the authorized page size and order.
+   Supply decimal-string BIGINT IDs and valid Date objects or UTC timestamps
+   ending in Z. The controller exposes only the seven fields above, formats
+   UTC timestamps, and calculates totalPages as the ceiling of total / limit.
+   Zero matches means an empty array and zero pages. Past the last page the
+   array is empty and the original total is retained. Inconsistent counts,
+   page sizes or invalid projected fields go to error middleware.
+
+### Listing persistence and access
+
+Inject the [listing adapter](persistence/outage-list.js) as
+`readList = createReadList(resolveOutageIds)`. Its second factory argument
+defaults to the application DataSource. Tests inject a mock instead.
+
+The following is a local interface for isolated testing, pending Abdullah's
+shared record-level authorization contract. The trusted grant uses an opaque
+JavaScript Symbol as its scope, as in the controller tests. Never deserialize
+scope from the request. The mandatory backend dependency
+`resolveOutageIds(manager, scope)` must verify the exact token for the caller
+and return only authorized decimal-string outage IDs using the supplied
+transaction manager. Return null for unknown tokens (403) and an empty array
+for valid access with no visible outages. Missing or malformed scopes and
+invalid ID lists fail closed. No role rules or SQL fragments come from scope.
+
+The adapter binds the ID array with PostgreSQL ANY, then adds AND conditions
+for the supplied filters. Reference search uses a bound ILIKE pattern with
+literal percent, underscore and backslash characters. For example,
+`GET /api/outages?page=2&limit=10&search=A%25B&priority=high` searches for
+the literal substring `A%B` ignoring case and skips ten matching records.
+
+The same query builder counts first, then orders and pages only the seven
+fields in the response example. REPEATABLE READ keeps the count and page
+on one snapshot so concurrent writes cannot change the matching set between
+the two statements. Separate page requests use separate snapshots and may
+see shifted results. Large authorization ID lists can consume memory and
+should be reviewed with Abdullah before production rollout.
+
+Isolated mocks cover query construction and controller behaviour. Verify
+actual PostgreSQL ID binding, matching, access restrictions, timestamp ties
+and concurrent writes with integration tests before exposing this route.
+
+Future additions include affected service area and assigned crew summaries,
+description and service area search, service area and reporting date filters,
+version fields and record-specific allowed actions.
 
 ## Get outage details
 
-`GET /api/outages/:outageId` loads one report. No body or query parameters.
-The implemented `getOutageController` requires a nonblank path string and
-an injected `isValidId(outageId)` returning true. The final identifier
-format is pending approval. There is no default format or coercion.
-Invalid references return 400 before `authorizeDetail(user, outageId)`.
-After authorization, `readDetail(outageId, scope)` returning null or
-undefined yields 404. If `project(record)` withholds the result by returning
-null or undefined, the controller returns 403 with no record data.
-Requires an outage lookup. Confirm the identifier returned by list and
-registration before wiring detail links. Customer data visibility is pending.
-Example 200
+`GET /api/outages/:outageId` is prepared but unmounted. Use the internal
+`outage_id` from registration or listing, a positive decimal BIGINT string
+without leading zeros, up to `9223372036854775807`. The public
+`outage_reference` is not a route ID. No request body or query parameters.
+
+Example request and HTTP 200 response
+
+```http
+GET /api/outages/21
+```
 
 ```json
-{"success":true,"message":"Outage retrieved.","data":{"description":"Power interruption","priority":"high","severity":"major"}}
+{
+  "success": true,
+  "message": "Outage retrieved.",
+  "data": {
+    "outage_id": "21",
+    "outage_reference": "33463f11-8ee0-41d2-95ca-8dc17c7e81b2",
+    "outage_type": "unplanned",
+    "priority": "high",
+    "severity": "major",
+    "current_status": "Under Review",
+    "created_at": "2026-12-01T12:00:00.000Z"
+  }
+}
 ```
+
+Before mounting, require authentication, `outages.read` and approved
+record-level checks. `authorizeDetail(req.user, outageId)` must grant access
+with a trusted scope and a projection. Inject `createReadDetail(resolveOutageIds)`
+from [the shared read adapter](persistence/outage-list.js) as
+`readDetail(outageId, scope)`. It reuses the listing scope token and resolver
+in a REPEATABLE READ transaction. An empty scope result or an ID outside
+the allowed set returns null without an existence lookup. Otherwise the
+query binds both the internal ID and permitted ID array. Only the seven
+fields above are selected. The controller checks the ID before and after
+projection and never returns the raw entity.
+
+- 400 for invalid IDs, supplied bodies or query parameters. An injected
+  identifier check may further restrict the valid BIGINT range.
+- 401 for missing or invalid authenticated identity.
+- 403 for denied or incomplete grants, invalid scopes or a withheld projection.
+- 404 with `Outage not found.` for both absent and out-of-scope rows.
+- Malformed results, mismatched IDs and database errors go to error middleware.
+
+Only `created_at` is included and required, formatted in UTC. It never stands
+in for `reported_at`. The entity also has nullable `planned_start_at`,
+`estimated_restoration_at`, `actual_restoration_at` and `restoration_type`.
+These fields and `reported_at` are excluded pending approval. Preserve null
+for optional values if approved later. Description, customer information,
+reporter identity, metadata and version fields are excluded.
+
+The seven-field overview excludes related summaries, operational histories
+and per-record actions. Production scope and field-access integration and
+PostgreSQL verification are pending.
+
+## Related summaries (isolated readers only)
+
+[Summary readers](persistence/outage-summaries.js) are internal dependencies.
+No routes or extra fields on listing or detail have been added.
+
+- `createReadResources(resolveOutageIds, authorize)` returns a reader taking
+  `(outageId, scope)`. Two joined queries read affected zones and assets.
+  `OutageAffectedZone.zone` links by zone_id to `Zone.service_area` via
+  service_area_id. `OutageAffectedAsset.asset` links by asset_id to
+  `Asset.zone` via required zone_id and then the same service area.
+  The optional feeder is unnecessary. An asset's zone does not automatically
+  become a directly affected zone. Deduplicate each array by its own ID.
+- `createReadCrews(resolveOutageIds, authorize)` takes the same dependencies
+  and returns a reader with the same arguments. One query joins
+  `CrewAssignment.crew` by crew_id. Return one entry per crew_assignment_id,
+  including repeated attempts with distinct IDs. Preserve assignment_status.
+  Active-only summaries and multiple-active-crew rules await team approval.
+
+Each reader checks the outage using the listing/detail scope in a REPEATABLE
+READ transaction. Missing or invisible outages return null. The separate
+trusted callback `authorize(manager, scope, outageId, section)` must verify
+full disclosure of the exact section, fields and associations, including
+derived area paths. This is a provisional dependency for isolated testing.
+It must return `complete: true`, matching `outageId` and `section`, and exact,
+unique decimal-string ID lists for that outage in the same snapshot.
+
+| Section | Required lists |
+| --- | --- |
+| resources | zoneIds (direct links), assetIds, areaIds (both paths) |
+| crews | assignmentIds, crewIds |
+
+Never use request data to supply grants. Deny partial visibility, unknown
+scope or missing permission. Only certify empty lists after confirming no
+links. Queries bind the outage ID and authorized IDs. Mismatches fail closed.
+Do not expose internal metadata, technician details, actors or reasons.
+
+Proposed resource example using the actual display fields
+
+```json
+{
+  "affected_service_areas": [{"service_area_id":"11","area_name":"North"}],
+  "affected_zones": [{"zone_id":"12","zone_code":"Z1","zone_name":"Hill"}],
+  "affected_assets": [{"asset_id":"14","asset_tag":"A1","asset_name":"Transformer"}]
+}
+```
+
+Proposed crew example
+
+```json
+[{"crew_assignment_id":"31","crew_id":"41","crew_code":"C1","crew_name":"Alpha","assignment_status":"Pending"}]
+```
+
+Confirm proposed aliases service_area_name and asset_code with Rabbia.
+The schema uses area_name and asset_tag. Confirm disclosure policy with
+Abdullah and verify joins, scope and snapshot consistency in PostgreSQL
+before integration. Current tests use mocked TypeORM dependencies only.
 
 ## Classify an outage
 
@@ -338,11 +537,11 @@ is required (401). The actor comes exclusively from the verified context.
 
 | Resource segment | Existing infrastructure | Outage support |
 | --- | --- | --- |
-| `zones` | Each zone references a service area via `service_area_id`. | Mock adapter tested. Production relationship pending. |
-| `assets` | Each asset references a zone via `zone_id`. | Mock adapter tested. Production relationship pending. |
-| `service-areas` | A zone identifies its parent area. | Disabled pending a decision on direct association or derivation through affected zones. |
+| `zones` | Each zone references a service area via `service_area_id`. | Summary reads mocked. Link writes pending. |
+| `assets` | Each asset references a zone via `zone_id`. | Summary reads mocked. Link writes pending. |
+| `service-areas` | A zone identifies its parent area. | Direct writes disabled. Summaries derive areas through zones and assets. |
 
-No outage relationships are defined in the inspected infrastructure schema.
+OutageAffectedZone and OutageAffectedAsset store links. There is no direct service-area link.
 The controller neither creates direct links by default nor infers which
 parent resources are affected. No production adapters are configured.
 
@@ -507,32 +706,60 @@ authorization, validation and commit checks.
 
 ## Retrieve status history
 
-`GET /api/outages/:outageId/status-history` loads recorded transitions.
-The read-only `getOutageStatusHistoryController` is implemented and unit
-tested. It uses the shared authentication and identifier checks. No body or
-query parameters are accepted. No route is mounted.
+`GET /api/outages/:outageId/status-history` is read-only and unmounted.
+Use the positive decimal-string outage_id. No body, query keys or pagination.
 
-1. `authorizeHistory(user, outageId)` must grant access to this outage's
-   history with a scope and projection. Denied or incomplete grants return
-   403 before reading.
-2. `readHistory(outageId, scope)` must enforce both the reference and scope.
-   Return null for a missing outage (404) and an array for an accessible
-   outage. An empty array returns 200 with `data: []`. Reject on read failure
-   so Express handles the error.
-3. `project(entries)` must return an array containing only permitted entries
-   and fields. Redact sensitive text in reasons or omit them. The handler
-   further limits output to string or null values for `from_status`,
-   `to_status`, `reason` and `acted_at`. Actor IDs and additional fields
-   are excluded. The controller preserves projection order.
+```http
+GET /api/outages/21/status-history
+```
 
-Production needs persisted history linked to outages and actors, a scoped
-reader and trusted authorization. Approve history permissions, actor and
-reason visibility, ordering and pagination before integration. No ordering
-guarantee or page size is defined. Example 200
+Example HTTP 200
 
 ```json
-{"success":true,"message":"Status history retrieved.","data":[{"from_status":"Reported","to_status":"Under Review","reason":"Review started","acted_at":"2026-12-17T09:00:00.000Z"}]}
+{
+  "success": true,
+  "message": "Status history retrieved.",
+  "data": [
+    {"from_status": null, "to_status": "New", "acted_at": "2026-12-17T08:00:00.000Z"},
+    {"from_status": "New", "to_status": "Reported", "acted_at": "2026-12-17T08:05:00.000Z"}
+  ]
+}
 ```
+
+| OutageStatusHistory column | Use |
+| --- | --- |
+| outage_id | Foreign key to Outage.outage_id, bound to the requested ID |
+| outage_status_history_id | Internal BIGINT key for scope, validation and tie-breaking |
+| from_status, to_status | Returned unchanged, including null for the initial transition to New |
+| changed_at | Returned as acted_at in ISO 8601 UTC |
+| changed_by, change_reason | Never selected. Actor and reason disclosure lack approval |
+
+Inject [createReadHistory](persistence/outage-status-history.js) with
+`(resolveOutageIds, authorize)` to supply `readHistory(outageId, scope)`.
+The default DataSource can be replaced with a mock in tests.
+
+1. The authenticated controller requires `authorizeHistory(user, outageId)`
+   to grant access with a trusted scope and projection. Invalid ID or input
+   returns 400, missing identity 401 and denied or incomplete grants 403.
+2. Reuse the scoped outage check and REPEATABLE READ transaction. Missing
+   and out-of-scope outages both return null to the controller (404).
+3. Visibility of the outage alone is insufficient. The provisional trusted
+   callback `authorize(manager, scope, outageId, 'status-history')` must verify
+   disclosure and return complete: true, matching outageId and section,
+   and historyIds containing the exact permitted decimal-string event IDs.
+   Only certify an empty list when there are no events. Deny incomplete
+   access instead of silently returning an empty timeline.
+4. Bind both the outage ID and event IDs in the same query. Following
+   OUTAGE_CREW_DATABASE.md, order by changed_at then outage_status_history_id.
+   Ascending direction is provisional. The projection must preserve order.
+   A verified empty result returns 200 with data: []. Withholding every
+   returned event gives 403. Invalid rows, mismatched IDs and database
+   failures propagate to error middleware.
+
+Production needs approved history access rules, trusted resolver and policy
+wiring, and a protected route. Mock tests check query construction and
+responses. Verify BIGINT array binding, actual tie ordering and snapshot
+consistency against PostgreSQL before rollout.
 
 ## Initial crew assignment
 
@@ -738,7 +965,7 @@ database before production use.
 Proposed `GET /api/outages/:outageId/crew-assignments/history` reads all
 visible assignment events for one outage.
 The outage ID is the only path parameter. Example authenticated request
-with an illustrative ID (authentication transport pending)
+with an illustrative ID (protected route wiring pending)
 
 ```http
 GET /api/outages/21/crew-assignments/history HTTP/1.1
@@ -958,7 +1185,7 @@ return transitions. None defines a collection of diagnoses and repairs.
 The unmounted `getDiagnosisHistoryController` proposes
 `GET /api/outages/:outageId/crew-assignments/:assignmentId/diagnoses`.
 Example request with illustrative IDs and no body or
-query parameters (authentication transport pending)
+query parameters (protected route wiring pending)
 
 ```http
 GET /api/outages/21/crew-assignments/8/diagnoses HTTP/1.1

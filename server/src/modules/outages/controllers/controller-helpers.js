@@ -1,8 +1,13 @@
-// Provisional contract pending Abdullah's middleware. It must verify the
-// caller and populate req.user.id before any outage handler runs.
+import { validListFields } from '../validators/outage.validator.js';
+
+export const validBigIntId = (id) => {
+  if (typeof id !== 'string' || !/^[1-9]\d{0,18}$/.test(id)) return false;
+  return BigInt(id) <= 9223372036854775807n;
+};
+
 export const getUserId = (req) => {
-  const id = req.user?.id;
-  return id == null || String(id).trim() === '' ? null : id;
+  const id = req.user?.user_id;
+  return validBigIntId(id) ? id : null;
 };
 
 export const reject = (res, status, message) =>
@@ -13,13 +18,18 @@ export const validOutageId = async (id, isValidId) =>
 
 export { validOutageId as validPathId };
 
-export const readController = (handle) => async (req, res, next) => {
+export const readController = (handle, validateQuery) => async (req, res, next) => {
   try {
     if (getUserId(req) === null) {
       return reject(res, 401, 'Authentication required.');
     }
-    if (req.body != null || Object.keys(req.query ?? {}).length) {
+    if (req.body != null || (!validateQuery && Object.keys(req.query ?? {}).length)) {
       return reject(res, 400, 'No body or query parameters expected.');
+    }
+    if (validateQuery) {
+      const options = validateQuery(req.query);
+      if (!options) return reject(res, 400, 'Invalid outage list query.');
+      return await handle(req, res, options);
     }
     return await handle(req, res);
   } catch (error) {
@@ -31,7 +41,7 @@ export const readController = (handle) => async (req, res, next) => {
 export const hasAccess = (grant) =>
   grant?.allowed === true && grant.scope != null && typeof grant.project === 'function';
 
-export const historyController = ({ isValidId, authorizeHistory, readHistory }, fields, message) =>
+export const historyController = ({ isValidId, authorizeHistory, readHistory, requireVisibleHistory }, fields, message) =>
   readController(async (req, res) => {
     const id = req.params?.outageId;
     if (!(await validOutageId(id, isValidId))) {
@@ -43,8 +53,10 @@ export const historyController = ({ isValidId, authorizeHistory, readHistory }, 
     const entries = await readHistory(id, grant.scope);
     if (entries == null) return reject(res, 404, 'Outage not found.');
     if (!Array.isArray(entries)) throw new TypeError('Invalid history result.');
+    const hadEntries = entries.length > 0;
     const visible = await grant.project(entries);
     if (!Array.isArray(visible)) throw new TypeError('Invalid history projection.');
+    if (requireVisibleHistory && hadEntries && !visible.length) return reject(res, 403, 'Access denied.');
     return res.status(200).json({
       success: true,
       message,
@@ -61,3 +73,32 @@ const historyEntry = (entry, fields) => {
   }
   return result;
 };
+
+export function utcTimestamp(created) {
+  if (!(created instanceof Date) &&
+      (typeof created !== 'string' || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d{1,3})?Z$/.test(created))) {
+    throw new TypeError('Invalid outage timestamp.');
+  }
+  const timestamp = new Date(created).toISOString();
+  if (typeof created === 'string' && !timestamp.startsWith(created.slice(0, 19))) {
+    throw new TypeError('Invalid outage timestamp.');
+  }
+  return timestamp;
+}
+
+export function outageOverview(row) {
+  if (!validBigIntId(row?.outage_id) || typeof row.outage_reference !== 'string' ||
+      !row.outage_reference.trim() || !validListFields(row)) {
+    throw new TypeError('Invalid outage overview.');
+  }
+
+  return {
+    outage_id: row.outage_id,
+    outage_reference: row.outage_reference,
+    outage_type: row.outage_type,
+    priority: row.priority,
+    severity: row.severity,
+    current_status: row.current_status,
+    created_at: utcTimestamp(row.created_at),
+  };
+}
