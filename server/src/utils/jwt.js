@@ -1,12 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { SignJWT, jwtVerify } from 'jose';
 import env from '../config/env.js';
+import { isValidId as validId } from './id.js';
 
 export const lifetimeSeconds = 15 * 60;
 const claims = ['iss', 'aud', 'sub', 'iat', 'exp', 'jti'];
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
-const validId = id => typeof id === 'string' && /^[1-9]\d{0,18}$/.test(id) &&
-  BigInt(id) <= 9223372036854775807n;
 
 function signingKey() {
   if (!/^[a-fA-F0-9]{64}$/.test(env.JWT_SECRET ?? '') ||

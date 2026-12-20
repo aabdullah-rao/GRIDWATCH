@@ -51,9 +51,9 @@ query parameters and comparisons. Validate positive IDs up to
 or serialize JS BigInt. Use `req.user.user_id` for the actor. Ignore actor,
 role and permission claims in request bodies or headers.
 
-**Pending** - the gate checks an action only. Teams still need record ownership
-and service-area filters for lists and individual IDs, active crew membership,
-assignment eligibility and workflow/status guards in write transactions.
+**Action checks and record checks** - the gate checks an action only.
+[Phase 7.2 helpers](#phase-72-record-checks) verify individual relationships.
+Teams still need scoped queries, route integration and workflow guards.
 Deny unresolved scope. Account creation emits an operational event only.
 Persistent audit storage, audit access controls and business-action audit
 enforcement remain unimplemented.
@@ -132,13 +132,140 @@ Before linking affected resources, require outages.associate_affected_resources
 and enforce record access for the outage and every resource, service-area
 scope and workflow eligibility. Those additional checks are pending.
 
+## Phase 7.2 record checks
+
+These named exports are available now. No business routes are wired by this
+change. From `server/src/modules/outages/services/` or its sibling controllers
+directory use the following imports.
+
+```js
+import db from '../../../config/data-source.js';
+import { isValidId } from '../../../utils/id.js';
+import {
+  requireOutageOwner, requireIndependentReviewer,
+  requireActiveCrewMember, requireCrewLeader,
+  requireAssignmentMember, requireAssignmentDiagnosis,
+} from '../../../services/record-authorization.service.js';
+```
+
+From `server/src/routes/` replace `../../../` with `../`.
+`isValidId(value)` returns a boolean and uses the same predicate as JWT subject
+validation. Pass positive canonical decimal strings only, including route IDs,
+foreign keys and actor IDs. Reject numbers, blank strings, signs, leading zeros
+and out-of-range values. Never convert through Number or parseInt.
+
+### Inputs and results
+
+All require functions are asynchronous and throw on failure. Pass an explicit
+TypeORM EntityManager `m` (`db.manager` for preliminary reads, the callback
+manager for transactional work). `actor` must be the authenticated `req.user`.
+The only identity input is `actor.user_id`. Each check re-reads the active,
+enabled, non-archived user. There is no Administrator bypass. Outage checks
+exclude archived outages. Results are internal evidence for one check, not
+API responses, reusable access tokens or full authorization decisions.
+
+| Signature | Successful result and meaning |
+|---|---|
+| `requireOutageOwner(m, actor, outageId)` | `{ outageId }` when stored reported_by matches. Ownership alone grants no action. |
+| `requireIndependentReviewer(m, actor, outageId)` | `{ outageId }` when restoration_submitted_by exists and differs from the actor. Supervisor authority and submission validity still need checks. |
+| `requireActiveCrewMember(m, actor, crewId, businessDate?)` | `{ crewId, membershipId }` for exactly one effective membership of this technician in this crew. |
+| `requireCrewLeader(m, actor, crewId, businessDate?)` | Same shape, additionally requires the actor to hold the only effective leader designation. Conflicting leader periods deny access even if another designated leader is unavailable. |
+| `requireAssignmentMember(m, actor, target, allowedStatuses, businessDate?)` | `{ outageId, assignmentId, crewId, membershipId, status }` for a matching outage and assignment, permitted status and active membership of the assigned crew. |
+| `requireAssignmentDiagnosis(m, actor, target, allowedStatuses, businessDate?)` | Same result plus `diagnosisId`. Requires a diagnosis matching both parents. Repair activity lives on that diagnosis. A null assignment fails this check. |
+
+- Membership checks require the current Field Technician role, active employment
+  and active crew. The actor's overlapping periods in that crew fail closed.
+  PostgreSQL derives the day from statement_timestamp() in Asia/Karachi,
+  independent of client clocks and session timezone. This is a provisional local
+  business timezone. DATE bounds are inclusive. Null valid_to is open-ended.
+  Omit businessDate in application code. Only deterministic tests should inject
+  a valid YYYY-MM-DD date. Never forward a request date or an options object.
+- Construct target from validated `{ outageId, assignmentId }` and add
+  `diagnosisId` for a diagnosis. The assignment determines crewId. Never
+  authorize a client-selected crew instead. Use the returned IDs for writes.
+- allowedStatuses is a required nonempty server-side array drawn from Pending,
+  Accepted, Rejected, Withdrawn and Completed. One unknown value denies the
+  entire request. Select the narrowest set for the specific operation, e.g.
+  `['Accepted']` for repair. Matching a status does not authorize a transition.
+
+### Failure contract
+
+Let errors escape the transaction so PostgreSQL rolls back. Forward rejected
+handlers to the existing Express 5 error middleware. It returns
+`{ success: false, message: 'Invalid request.', data: null }` for these 4xx
+errors. Never log raw errors, credentials or customer data.
+
+| error.status | Meaning |
+|---|---|
+| 400 | Invalid resource ID or invalid injected date |
+| 401 | Missing or invalid actor ID, missing or unavailable user |
+| 403 | Ownership, membership, leadership, status or independence check failed. Missing crews and profiles fail membership. |
+| 404 | Missing or archived outage, unmatched assignment or unmatched nested diagnosis |
+| 500 | Unexpected database faults propagate to the existing sanitized handler |
+
+Scope visibility separately before revealing record existence. A history
+reader still needs a scoped query and a field projection.
+
+### Hadia integration and transaction boundaries
+
+At hadia-outages commit `6d37adf`, controller-helpers.js still reads
+`req.user.id`. Align it with `req.user.user_id` before enabling controllers.
+Keep authorize/read/commit adapters and revision checks. These helpers do
+not produce the controllers' `{ allowed, scope, project }` grants. An adapter
+must separately establish all required policy and scope before returning one.
+
+Illustrative commit adapters below assume trustedRequest, authenticate and
+the exact action gate have passed. Functions on `business` are pending module
+responsibilities. Do not enable these paths without those implementations.
+
+```js
+// outages.repair
+async function commitRepair(req, target, revision, validatedRepair, business) {
+  const actor = req.user;
+  return db.transaction(async m => {
+    await business.lockRepairContext(m, target, actor.user_id);
+    const context = await requireAssignmentDiagnosis(m, actor, target, ['Accepted']);
+    await business.requireRepairScopeAndState(m, actor, context, revision);
+    return business.writeRepairAndHistory(m, context, actor.user_id, validatedRepair);
+  });
+}
+
+// outages.approve_restoration
+async function commitApproval(req, outageId, revision, business) {
+  const actor = req.user;
+  return db.transaction(async m => {
+    await business.lockReviewContext(m, outageId, actor.user_id);
+    await requireIndependentReviewer(m, actor, outageId);
+    await business.requireSupervisorScopeAndPendingSubmission(m, actor, outageId, revision);
+    return business.approveAndRecordHistory(m, outageId, actor.user_id);
+  });
+}
+```
+
+These helpers perform reads and acquire no explicit write locks. A preliminary
+check or a transaction alone cannot prevent authorization changes. All writers
+must coordinate locks, including membership and permission editors. Use the
+[database guide](OUTAGE_CREW_DATABASE.md) order for applicable rows:
+outage, crew, assignment, technician profile, memberships, category, diagnosis.
+Lock multiple rows in numeric ID order in PostgreSQL. Lock parent rows before
+checking for conflicting new assignments or leaders. Revalidate discovered IDs
+after acquiring locks. Coordinate account and grant locks in a shared order,
+recheck eligibility, action grants, workflow and revision inside the transaction,
+and use only its manager for every check, write and history event.
+
+Geographic access, cross-area exceptions, designated supervisor eligibility,
+leadership requirements per operation, status transitions and persistent audit
+remain pending. Deny operations without established scope. Do not infer user
+authority from a crew's home area or the existence of a diagnosis.
+
+
 ## Branch handoff
 
 - **Naqeeb** - infrastructure-api has list/get/create/update service-area
   handlers with no auth chain. Add the appropriate read/create/update gates,
   restrict list and ID queries and update route tests to send cookies and
   trusted headers. Guard archive operations separately if introduced.
-- **Hadia** - hadia-outages contains preparation services and validators.
+- **Hadia** - hadia-outages contains controller factories, preparation services and validators.
   Supply `req.user.user_id` for reportedBy, assignedBy, recordedBy and actedBy.
   Validate target and assignment scope before persisting. Reconcile the test
   script in package.json and retain blank credential placeholders in
