@@ -1,0 +1,57 @@
+const agent = 'Consumer-Service Agent';
+const dispatcher = 'Dispatcher';
+const technician = 'Field Technician';
+const supervisor = 'Supervisor';
+const planner = 'Maintenance Planner';
+const admin = 'Administrator';
+
+const everyone = [agent, dispatcher, technician, supervisor, planner, admin];
+const assetManagers = [planner, admin];
+const operators = [dispatcher, technician, supervisor, planner, admin];
+
+// Each row defines the database metadata and proposed baseline grants together.
+function permission(key, description, roles) {
+  return Object.freeze({
+    permission_key: key,
+    module: key.split('.')[0],
+    description,
+    roles: Object.freeze(roles),
+  });
+}
+
+export const permissions = Object.freeze([
+  permission('service_areas.read', 'View service areas.', everyone),
+  permission('service_areas.create', 'Create service areas.', [admin]),
+  permission('service_areas.update', 'Update service areas.', [admin]),
+  permission('service_areas.archive', 'Archive service areas.', [admin]),
+  permission('assets.read', 'View assets.', everyone),
+  permission('assets.create', 'Create assets.', assetManagers),
+  permission('assets.update', 'Update assets.', assetManagers),
+  permission('assets.archive', 'Archive assets.', assetManagers),
+  permission('users.read', 'View users.', [admin]),
+  permission('users.create', 'Create users.', [admin]),
+  permission('users.update', 'Update users.', [admin]),
+  permission('users.assign_role', 'Assign user roles.', [admin]),
+  permission('outages.read', 'View relevant outages.', [agent, dispatcher, technician, supervisor, admin]),
+  permission('outages.create', 'Report outages.', [agent]),
+  permission('outages.classify', 'Classify outages.', [dispatcher]),
+  permission('outages.cancel', 'Cancel eligible outages.', [dispatcher, supervisor]),
+  permission('outages.assign_crew', 'Assign crews to outages.', [dispatcher]),
+  permission('outages.diagnose', 'Diagnose assigned outages.', [technician]),
+  permission('outages.repair', 'Record repairs for assigned outages.', [technician]),
+  permission('outages.submit_restoration', 'Submit restoration for assigned outages.', [technician]),
+  permission('outages.approve_restoration', 'Approve outage restoration.', [supervisor]),
+  permission('outages.reject_restoration', 'Reject outage restoration.', [supervisor]),
+  permission('outages.close', 'Close outages.', [supervisor]),
+  permission('assignments.read', 'View relevant assignments.', operators),
+  permission('assignments.accept', 'Accept assignments.', [technician]),
+  permission('assignments.reject', 'Reject assignments.', [technician]),
+  permission('assignments.withdraw', 'Withdraw assignments.', [dispatcher]),
+  permission('crews.read', 'View relevant crews.', [dispatcher, supervisor, planner, admin]),
+  permission('maintenance_plans.read', 'View relevant maintenance plans.', operators),
+  permission('maintenance_plans.create', 'Create maintenance plans.', assetManagers),
+  permission('maintenance_plans.update', 'Update maintenance plans.', assetManagers),
+]);
+
+const keys = new Set(permissions.map(row => row.permission_key));
+export const isPermission = key => keys.has(key);
