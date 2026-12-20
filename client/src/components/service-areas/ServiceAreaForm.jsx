@@ -66,14 +66,14 @@ export default function ServiceAreaForm({ area, onCancel }) {
       </div>
       <label className="area-form__status">
         Active Status
-        <input type="checkbox" role="switch" name="is_active" checked={values.is_active} onChange={change} />
+        <input className="theme-gradient" type="checkbox" role="switch" name="is_active" checked={values.is_active} onChange={change} />
       </label>
       <div role="status">
         {pending && 'Saving is unavailable until backend integration is complete. Your changes have not been saved.'}
       </div>
       <div className="area-form__footer">
         <button type="button" onClick={onCancel}>Cancel</button>
-        <button className="area-primary" type="submit">Save Service Area</button>
+        <button className="primary-action" type="submit">Save Service Area</button>
       </div>
     </form>
   );

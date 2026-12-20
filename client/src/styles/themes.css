@@ -19,8 +19,12 @@
   --art: url('../assets/illustrations/grid-hero-light.webp');
   --hero-base: #fff4e6;
   --wordmark: #ca4d00;
-  --action: linear-gradient(115deg, #bb4200, #c34b00);
-  --active: linear-gradient(120deg, #ffe1bb, #fff0df);
+  --action-light: linear-gradient(115deg, #bb4200, #c34b00);
+  --active-light: linear-gradient(120deg, #ffe1bb, #fff0df);
+  --action-dark: linear-gradient(115deg, #43117b, #220932 65%, #842445);
+  --active-dark: linear-gradient(115deg, #8413eb, #34045e);
+  --action: var(--action-light);
+  --active: var(--active-light);
   --hero-title: var(--text);
   --highlight: 4%;
   --card-tint: 9%;
@@ -56,8 +60,8 @@
   --art: url('../assets/illustrations/grid-hero-dark.webp');
   --hero-base: #090318;
   --wordmark: var(--brand-secondary);
-  --action: linear-gradient(115deg, #43117b, #220932 65%, #842445);
-  --active: linear-gradient(115deg, #8413eb, #34045e);
+  --action: var(--action-dark);
+  --active: var(--active-dark);
   --hero-title: #bd60ff;
   --highlight: 16%;
   --card-tint: 10%;

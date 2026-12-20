@@ -20,9 +20,8 @@
   stroke: currentColor;
   stroke-width: 2;
   stroke-linecap: round;
-  fill: none;
   border-radius: 50%;
-  transition: background-color var(--transition-fast), color var(--transition-fast);
+  fill: transparent;
 }
 
 .theme-toggle[aria-pressed="false"] svg:first-child,
@@ -37,5 +36,17 @@
   .theme-toggle[aria-pressed="false"] svg:first-child,
   .theme-toggle[aria-pressed="true"] svg:last-child {
     outline: 2px solid Highlight;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-theme-changing] .theme-toggle[aria-pressed="false"] svg:first-child,
+  [data-theme-changing] .theme-toggle[aria-pressed="true"] svg:last-child {
+    animation: select-theme-icon var(--theme-text-time) ease-in-out;
+  }
+
+  @keyframes select-theme-icon {
+    from { transform: rotate(-16deg); opacity: .7; }
+    to { transform: rotate(0); opacity: 1; }
   }
 }

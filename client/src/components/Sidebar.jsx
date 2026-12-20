@@ -1,3 +1,4 @@
+import Brand from './Brand.jsx';
 import Icon from './Icon.jsx';
 import { NavLink } from 'react-router';
 
@@ -39,7 +40,7 @@ export default function Sidebar({ isMobileOpen = false, onClose }) {
       className={isMobileOpen ? 'sidebar sidebar--mobile-open' : 'sidebar'}
     >
       <div className="sidebar__header">
-        <span className="sidebar__brand"><Icon name="bolt" /><span>Grid<b>Watch</b></span></span>
+        <Brand />
         {isMobileOpen && onClose && (
           <button type="button" className="sidebar__close" onClick={onClose}>
             Close navigation

@@ -28,7 +28,7 @@ export default function ServiceAreas() {
           <h2 id="directory-heading"><Icon name="Service Areas" />Service Area Directory</h2>
           <p>Manage the geographic areas that group zones across the grid.</p>
         </div>
-        <button className="area-primary" type="button" aria-haspopup="dialog"
+        <button className="primary-action" type="button" aria-haspopup="dialog"
           onClick={event => openDialog(event, 'add')}>
           <Icon name="plus" />Add Service Area
         </button>

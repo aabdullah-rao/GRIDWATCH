@@ -34,7 +34,7 @@
   box-shadow: var(--shadow);
 }
 
-:is(.areas, .area-dialog) button {
+:is(.areas, .area-dialog) button:where(:not(.primary-action)) {
   display: inline-flex;
   justify-content: center;
   align-items: center;
@@ -50,14 +50,12 @@
 }
 
 :is(.areas, .area-dialog) button:hover:not(:disabled) { border-color: var(--brand-text); }
-:is(.areas, .area-dialog) .area-primary {
+:is(.areas, .area-dialog) .primary-action {
   flex-shrink: 0;
+  justify-content: center;
+  gap: .5rem;
   padding: .7rem 1.25rem;
-  border-radius: var(--radius-pill);
-  background: var(--action);
-  border-color: var(--brand);
-  color: white;
-  box-shadow: var(--shadow);
+  cursor: pointer;
 }
 
 .areas__filters { padding: var(--gap); }
@@ -182,12 +180,14 @@ body:has(.area-dialog[open]) { overflow: hidden; }
   height: 1.7rem;
   margin: 0;
   padding: .22rem;
-  background: var(--text-secondary);
+  background-color: var(--text-secondary);
+  --gradient-light: none;
+  --gradient-dark: none;
   border-radius: var(--radius-pill);
   cursor: pointer;
 }
 
-.area-form__status input::before {
+.area-form__status input::after {
   content: "";
   display: block;
   width: 1.26rem;
@@ -197,8 +197,12 @@ body:has(.area-dialog[open]) { overflow: hidden; }
   transition: transform var(--transition-fast);
 }
 
-.area-form__status input:checked { background: var(--action); outline: 1px solid var(--control-border); }
-.area-form__status input:checked::before { transform: translateX(1.3rem); }
+.area-form__status input:checked {
+  --gradient-light: var(--action-light);
+  --gradient-dark: var(--action-dark);
+  outline: 1px solid var(--control-border);
+}
+.area-form__status input:checked::after { transform: translateX(1.3rem); }
 .area-form__status input:focus-visible { outline: 3px solid var(--focus); }
 .area-form__footer { justify-content: end; border-top: 1px solid var(--border); padding-top: 1.2rem; }
 .area-form__footer button { padding-inline: 1.1rem; border-radius: var(--radius-pill); }
@@ -235,5 +239,5 @@ body:has(.area-dialog[open]) { overflow: hidden; }
 
 @media (forced-colors: active) {
   .area-form__status input { appearance: auto; }
-  .area-form__status input::before { display: none; }
+  .area-form__status input::before, .area-form__status input::after { display: none; }
 }

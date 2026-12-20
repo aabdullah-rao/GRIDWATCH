@@ -1,3 +1,4 @@
+import ThemeArtwork from '../components/ThemeArtwork.jsx';
 import Icon from '../components/Icon.jsx';
 import SummaryCard from '../components/SummaryCard.jsx';
 import '../styles/dashboard.css';
@@ -12,10 +13,11 @@ const summaryCards = [
 function WelcomeHero() {
   return (
     <section className="hero">
+      <ThemeArtwork className="hero__art" />
       <p className="eyebrow">Operational Summary</p>
       <h2>Welcome to <strong>Grid<span>Watch</span></strong></h2>
       <p className="hero__description">Track outages, field crew activity and maintenance work in one place.</p>
-      <a href="#grid-map">View Map <Icon name="arrow" /></a>
+      <a className="primary-action" href="#grid-map">View Map <Icon name="arrow" /></a>
     </section>
   );
 }
