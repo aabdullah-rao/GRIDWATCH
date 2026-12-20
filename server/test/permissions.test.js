@@ -1,0 +1,67 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { permissions, isPermission } from '../src/config/permissions.js';
+import { requirePermission } from '../src/middleware/permission.middleware.js';
+
+const common = ['service_areas.read', 'assets.read'];
+const operations = [...common, 'assignments.read', 'maintenance_plans.read'];
+const planning = [...operations, 'crews.read', 'assets.create', 'assets.update',
+  'assets.archive', 'maintenance_plans.create', 'maintenance_plans.update'];
+
+const expected = {
+  'Consumer-Service Agent': [...common, 'outages.read', 'outages.create'],
+  Dispatcher: [...operations, 'crews.read', 'outages.read', 'outages.classify',
+    'outages.cancel', 'outages.assign_crew', 'assignments.withdraw'],
+  'Field Technician': [...operations, 'outages.read', 'outages.diagnose', 'outages.repair',
+    'outages.submit_restoration', 'assignments.accept', 'assignments.reject'],
+  Supervisor: [...operations, 'crews.read', 'outages.read', 'outages.cancel',
+    'outages.approve_restoration', 'outages.reject_restoration', 'outages.close'],
+  'Maintenance Planner': planning,
+  Administrator: [...planning, 'outages.read', 'service_areas.create', 'service_areas.update',
+    'service_areas.archive', 'users.read', 'users.create', 'users.update', 'users.assign_role'],
+};
+
+test('catalog has unique valid keys and only the six proposed role grants', () => {
+  const actual = {};
+  assert.equal(new Set(permissions.map(row => row.permission_key)).size, 31);
+  assert.equal(permissions.length, 31);
+  for (const row of permissions) {
+    assert.match(row.permission_key, /^[a-z_]+\.[a-z_]+$/);
+    assert.ok(isPermission(row.permission_key));
+    assert.equal(row.module, row.permission_key.split('.')[0]);
+    assert.ok(row.description.trim() && row.description.length <= 250);
+    assert.ok(row.roles.length);
+    for (const name of row.roles) (actual[name] ??= []).push(row.permission_key);
+  }
+  for (const list of Object.values(actual)) list.sort();
+  for (const list of Object.values(expected)) list.sort();
+  assert.deepEqual(actual, expected);
+});
+
+test('action gate ignores client claims, denies unknown keys and has no Administrator bypass', () => {
+  const key = 'outages.close';
+  function check(required, user, status) {
+    const fake = { permissions: [key], role_name: 'Supervisor' };
+    const req = { user, body: fake, query: fake, headers: fake };
+    const res = {
+      status(code) { this.code = code; return this; },
+      json(body) { this.body = body; },
+    };
+    let calls = 0;
+    requirePermission(required)(req, res, () => calls++);
+    assert.equal(calls, status === 200 ? 1 : 0);
+    if (status !== 200) {
+      assert.equal(res.code, status);
+      assert.deepEqual(res.body, { success: false, data: null,
+        message: status === 401 ? 'Authentication required.' : 'Permission denied.' });
+    }
+  }
+  check(key, undefined, 401);
+  check(key, { permissions: [key] }, 200);
+  check(key, { role: { role_name: 'Administrator' }, permissions: ['*', 'outages.read'] }, 403);
+  check(key, { permissions: key }, 403);
+  check(key, {}, 403);
+  for (const invalid of [null, undefined, {}, '', '*', 'outages.*', 'outages.delete', 'ASSETS.READ']) {
+    check(invalid, { permissions: [invalid] }, 403);
+  }
+});

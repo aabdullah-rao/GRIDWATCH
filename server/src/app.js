@@ -4,38 +4,36 @@ import helmet from 'helmet';
 import morgan from 'morgan';
 
 import env from './config/env.js';
+import authRoutes from './routes/auth.routes.js';
+import userRoutes from './routes/user.routes.js';
 import healthRoutes from './routes/health.routes.js';
 import notFound from './middleware/notFound.middleware.js';
 import errorHandler from './middleware/error.middleware.js';
 
 const app = express();
 
-// Security headers
 app.use(helmet());
+app.use('/api/auth', (req, res, next) => {
+  res.set('Cache-Control', 'no-store');
+  next();
+});
+app.use(cors({
+  origin: (origin, done) => done(null, origin === env.FRONTEND_URL),
+  credentials: true,
+  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'X-GridWatch-Request'],
+}));
 
-// CORS configuration
-app.use(
-  cors({
-    origin: env.FRONTEND_URL,
-    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
-    allowedHeaders: ['Content-Type', 'Authorization'],
-  })
-);
+// Omit URLs, headers and bodies from request logs.
+app.use(morgan(':method :status :response-time ms'));
+app.use('/api/auth', authRoutes);
+app.use('/api/users', userRoutes);
 
-// Request logging
-app.use(morgan('dev'));
-
-// Request body parsing
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true }));
-
-// API routes
 app.use('/api', healthRoutes);
 
-// Handle unknown routes
 app.use(notFound);
-
-// Central error handling
 app.use(errorHandler);
 
 export default app;

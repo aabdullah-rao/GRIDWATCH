@@ -4,12 +4,13 @@ Run all commands from the server directory. Use Node.js 24.11+ (tested on
 24.21) and npm. Install the locked dependencies with `npm ci`.
 
 1. Use an existing PostgreSQL development database and login. The local
-   development database is `gridwatch_dev`. Use a role with permission to
+   development database is `gridwatch`. Use a role with permission to
    connect and, when migrations are approved, create objects in the target schema.
 2. If .env is missing, copy .env.example to .env. Keep .env private.
    Set DB_HOST, DB_PORT, DB_NAME, DB_USER and DB_PASSWORD for your local
    database. Keep NODE_ENV, PORT and FRONTEND_URL configured for the API.
-3. Run `npm start` or `npm run dev`. Express starts after PostgreSQL connects.
+3. Configure JWT settings as described in [Login API](#login-api).
+   Run `npm start` or `npm run dev`. Express starts after PostgreSQL connects.
    Request `GET /api/health` on the configured port and check for HTTP 200
    with `data.database` equal to `connected`. Use Ctrl+C to stop.
 
@@ -111,3 +112,429 @@ intervals are null on new rows.
 All assets start active. None means SQL NULL. Creator, condition score and
 label, installation date, notes and archive time are null on new assets.
 PostgreSQL generates identifiers and creation/update timestamps.
+
+## Login API
+
+From the repository root, run these PowerShell commands with a configured local
+PostgreSQL connection and existing migrated schema. The development database
+is `gridwatch`. These commands use a fresh, process-only signing key without
+printing it or writing to .env. Restarting with a new key invalidates old cookies.
+
+```powershell
+Set-Location server
+npm ci
+$env:JWT_SECRET = node -p "require('node:crypto').randomBytes(32).toString('hex')"
+$env:JWT_ISSUER = 'gridwatch-api'
+$env:JWT_AUDIENCE = 'gridwatch-web'
+$env:FRONTEND_URL = 'http://localhost:5173'
+try { npm start } finally { Remove-Item Env:JWT_SECRET }
+```
+
+For deployment use a secret manager to inject 32 cryptographically random
+bytes encoded as 64 hex characters. Never use a password or a sample value.
+The API checks key format and rejects obvious repetition. Only secure generation
+can establish entropy. JWT_SECRET, JWT_ISSUER and JWT_AUDIENCE are required
+at API startup. Migration commands do not need them. Token verification pins
+HS256, issuer, audience and the 15-minute lifetime. The subject is a string
+user ID. Role and permission data are absent from the token. The permissions
+array is a UI hint. Future authorization must check current database mappings.
+
+### Request and response
+
+POST http://localhost:5000/api/auth/login with these headers and a JSON object
+containing string fields `email` and `password`. Use an existing active account.
+The password must be nonblank and at most 1024 UTF-8 bytes. Whitespace is preserved.
+
+```http
+Content-Type: application/json
+Origin: http://localhost:5173
+X-GridWatch-Request: 1
+```
+
+Browser example from the configured frontend. The browser sets Origin and
+handles Set-Cookie. Keep credentials out of URLs, console output and storage.
+
+```js
+const response = await fetch('http://localhost:5000/api/auth/login', {
+  method: 'POST',
+  credentials: 'include',
+  headers: { 'Content-Type': 'application/json', 'X-GridWatch-Request': '1' },
+  body: JSON.stringify({ email, password }),
+});
+const result = await response.json();
+```
+
+In Postman use POST with the URL and all three headers above. Select Body,
+raw, JSON and use private local variables for the values below. Keep the
+cookie jar enabled. Do not export credentials or cookies.
+
+```json
+{ "email": "{{email}}", "password": "{{password}}" }
+```
+
+HTTP 200 example for a role without permission mappings
+
+```json
+{
+  "success": true,
+  "message": "Login successful.",
+  "data": {
+    "user": {
+      "user_id": "42",
+      "full_name": "Example User",
+      "email": "user@example.test",
+      "role": { "role_id": "2", "role_name": "Dispatcher" },
+      "permissions": []
+    }
+  }
+}
+```
+
+Permissions contain only mapped permission keys, sorted by key. Responses use
+Cache-Control no-store. Errors have success false, a message and null data.
+HTTP 400 covers malformed input or non-JSON content, 401 covers all credential
+and account failures, 403 covers missing or incorrect origin or custom header,
+413 covers bodies above 16 KiB, 429 indicates throttling and 500 is a generic
+server error.
+
+The host-only gridwatch_access cookie uses HttpOnly, SameSite=Lax, Path=/api
+and Max-Age=900. Production requires HTTPS and sets Secure. Deploy the frontend
+and API on the same site and scheme. Use localhost consistently during development.
+FRONTEND_URL must be one exact origin including any nondefault port, without
+a trailing slash, path or wildcard. Cross-site deployments are unsupported.
+Configure proxy and application logs to exclude request bodies, cookies and tokens.
+
+LOGIN_RATE_LIMIT defaults to 10 attempts per LOGIN_WINDOW_SECONDS (900 by
+default) per client IP in each API process. All attempts passing the request
+header checks count. Restarting clears counters. Express ignores forwarded
+client addresses. Behind a proxy clients may share a limit. Configure trusted
+proxy addresses and a shared limiter store before scaling across processes.
+
+### Authentication tests
+
+From server, with all six migrations already applied to gridwatch_migration_test,
+run the following command. Database tests check the target before fixture writes,
+roll back and check for leftover rows. No permanent test account is created.
+
+```powershell
+node --test --test-concurrency=1 test/auth.test.js test/auth.database.test.js test/jwt.test.js test/login.database.test.js test/session.test.js
+```
+
+## Current session and logout
+
+### GET /api/auth/me
+
+Send the gridwatch_access cookie from login. No request body, user ID or
+Authorization header is needed. The server verifies the cookie, reads the
+current account, role and sorted permission keys from PostgreSQL and returns
+HTTP 200 with the same data.user fields as login. This read does not change
+last_login_at, issue a cookie or extend the session.
+
+```json
+{
+  "success": true,
+  "message": "Current user retrieved.",
+  "data": {
+    "user": {
+      "user_id": "42",
+      "full_name": "Example User",
+      "email": "user@example.test",
+      "role": { "role_id": "2", "role_name": "Dispatcher" },
+      "permissions": []
+    }
+  }
+}
+```
+
+Missing or invalid cookies, expired tokens, missing accounts and accounts that
+are inactive, locked, disabled or archived all return HTTP 401.
+
+```json
+{ "success": false, "message": "Authentication required.", "data": null }
+```
+
+Database failures return a generic HTTP 500. Both session endpoints use
+Cache-Control no-store. Treat a 401 as signed out and a 500 as a server error.
+
+### POST /api/auth/logout
+
+Send JSON `{}` with the same trusted headers as login. Origin must match
+FRONTEND_URL exactly. The browser supplies it automatically.
+
+```http
+Origin: http://localhost:5173
+Content-Type: application/json
+X-GridWatch-Request: 1
+```
+
+HTTP 200 clears the host-only gridwatch_access cookie on /api with HttpOnly,
+SameSite=Lax and Secure in production. Repeating the request succeeds even
+if the cookie is missing, malformed or expired. A missing or incorrect Origin
+or custom header returns 403. Non-JSON content or malformed JSON returns 400.
+
+```json
+{ "success": true, "message": "Logout successful.", "data": null }
+```
+
+Clearing the cookie ends the browser session. It does not revoke a copied
+stateless JWT. A copy can still authenticate until its original 15-minute
+expiration if the database account remains eligible.
+
+### Axios and Postman
+
+Use withCredentials for login, session reads and logout across frontend and
+API origins. Keep both on the same site as described above.
+
+```js
+const api = axios.create({ baseURL: 'http://localhost:5000/api', withCredentials: true });
+const options = { headers: { 'Content-Type': 'application/json', 'X-GridWatch-Request': '1' } };
+await api.post('/auth/login', { email, password }, options);
+const { data } = await api.get('/auth/me');
+await api.post('/auth/logout', {}, options);
+```
+
+In Postman keep the cookie jar enabled and use the same host throughout.
+
+1. Log in using the POST instructions above and an existing active account.
+2. GET http://localhost:5000/api/auth/me and compare data.user with login.
+3. POST http://localhost:5000/api/auth/logout with all three headers and
+   raw JSON `{}`. Check that the cookie jar removes gridwatch_access.
+4. Repeat logout for another 200. GET /api/auth/me should now return 401.
+   Omit X-GridWatch-Request on logout to confirm 403.
+
+### Server middleware
+
+Import the default export from src/middleware/auth.middleware.js and place
+it before a route handler, as in `router.get('/me', authenticate, me)`.
+Read the safe profile from req.user. Authenticate checks account eligibility.
+It does not enforce permissions. For cookie-authenticated writes also apply
+trustedRequest and a JSON parser. Logout deliberately skips authenticate so
+expired sessions can still clear the browser cookie.
+
+## Phase 4 permission integration
+
+The proposed baseline in `src/config/permissions.js` contains 31 exact keys
+and 62 role grants. Each key uses resource.action. The resource is also the
+permission module. The table lists grants only. There is no Administrator
+wildcard and no implied access to other actions on the same resource.
+
+| Permission key | Consumer-Service Agent | Dispatcher | Field Technician | Supervisor | Maintenance Planner | Administrator |
+|---|---|---|---|---|---|---|
+| service_areas.read | Yes | Yes | Yes | Yes | Yes | Yes |
+| service_areas.create | - | - | - | - | - | Yes |
+| service_areas.update | - | - | - | - | - | Yes |
+| service_areas.archive | - | - | - | - | - | Yes |
+| assets.read | Yes | Yes | Yes | Yes | Yes | Yes |
+| assets.create | - | - | - | - | Yes | Yes |
+| assets.update | - | - | - | - | Yes | Yes |
+| assets.archive | - | - | - | - | Yes | Yes |
+| users.read | - | - | - | - | - | Yes |
+| users.create | - | - | - | - | - | Yes |
+| users.update | - | - | - | - | - | Yes |
+| users.assign_role | - | - | - | - | - | Yes |
+| outages.read | Yes | Yes | Yes | Yes | - | Yes |
+| outages.create | Yes | - | - | - | - | - |
+| outages.classify | - | Yes | - | - | - | - |
+| outages.cancel | - | Yes | - | Yes | - | - |
+| outages.assign_crew | - | Yes | - | - | - | - |
+| outages.diagnose | - | - | Yes | - | - | - |
+| outages.repair | - | - | Yes | - | - | - |
+| outages.submit_restoration | - | - | Yes | - | - | - |
+| outages.approve_restoration | - | - | - | Yes | - | - |
+| outages.reject_restoration | - | - | - | Yes | - | - |
+| outages.close | - | - | - | Yes | - | - |
+| assignments.read | - | Yes | Yes | Yes | Yes | Yes |
+| assignments.accept | - | - | Yes | - | - | - |
+| assignments.reject | - | - | Yes | - | - | - |
+| assignments.withdraw | - | Yes | - | - | - | - |
+| crews.read | - | Yes | - | Yes | Yes | Yes |
+| maintenance_plans.read | - | Yes | Yes | Yes | Yes | Yes |
+| maintenance_plans.create | - | - | - | - | Yes | Yes |
+| maintenance_plans.update | - | - | - | - | Yes | Yes |
+
+### Manual seeding
+
+After team approval, verify the database target and applied identity migration
+before running `npm run seed:permissions` from server. The command uses the
+configured database, which defaults to gridwatch. It never runs at startup.
+It calls the role seeder in the same transaction, resolves exact names and keys,
+and reports inserted role, permission and mapping counts. A conflicting module
+or description aborts the transaction and reports affected keys. Review the
+metadata with the team before retrying. No metadata or existing grants are
+overwritten. Repeating the command restores missing baseline grants, including
+manually removed ones. Agree on baseline changes before rerunning it.
+Removing a grant from the catalog does not revoke an existing database mapping.
+
+### Route examples for Naqeeb and Hadia
+
+Use static server-defined keys. Always place authenticate before requirePermission.
+The gate uses req.user.permissions from PostgreSQL. Missing authentication returns
+401. A missing, malformed or unknown permission returns HTTP 403 with
+`{"success":false,"message":"Permission denied.","data":null}`.
+Cookie-authenticated writes also require trustedRequest, the exact trusted Origin,
+X-GridWatch-Request set to 1 and a JSON body. The examples assume JSON parsing
+is configured. Scoped handlers below are illustrative and must enforce the
+business checks before integration.
+
+```js
+import authenticate from '../middleware/auth.middleware.js';
+import { requirePermission } from '../middleware/permission.middleware.js';
+import trustedRequest from '../middleware/trustedRequest.middleware.js';
+
+// Naqeeb, service-area router
+router.get('/', authenticate, requirePermission('service_areas.read'), listScopedAreas);
+router.patch('/:id', trustedRequest, authenticate,
+  requirePermission('service_areas.update'), updateScopedArea);
+
+// Hadia, outage router
+router.post('/:id/diagnosis', trustedRequest, authenticate,
+  requirePermission('outages.diagnose'), diagnoseAssignedOutage);
+```
+
+### Scope decisions awaiting team approval
+
+- Action permission answers whether the user may perform that kind of operation.
+  Record access must separately limit both list queries and individual IDs.
+- Define relevant service areas, outage visibility, assignment history, crew
+  membership and maintenance-plan duties for each role. Until approved, deny
+  access outside verified scope. Derive actors from req.user.user_id.
+- For technician work verify the current assignment and crew membership against
+  the target outage. For acceptance or rejection verify the assigned recipient.
+- For cancellation, withdrawal, repair, review and closure verify eligible
+  statuses and transitions in the write transaction. Agree on reviewer scope,
+  separation of duties and any overrides before enabling those operations.
+- No limited planner outage access, technician crew browsing, cross-area
+  exceptions or administrative workflow overrides are inferred. Changes to
+  these grants need explicit team approval.
+
+Run all authentication and permission tests from server against the migrated
+disposable database. The tests call the seeder inside a rolled-back transaction.
+
+```powershell
+node --test --test-concurrency=1 test/auth.test.js test/auth.database.test.js test/jwt.test.js test/login.database.test.js test/session.test.js test/permissions.test.js test/permissions.database.test.js
+```
+
+## Phase 5 account provisioning
+
+There is no public registration. The first Administrator is created locally.
+Only an authenticated Administrator can create the five employee roles through
+the API. Neither operation runs during application startup.
+
+### First Administrator (manual, local development only)
+
+These are future operator steps. Obtain approval for the proposed permission
+baseline and account creation before changing the development database.
+
+1. From server, verify NODE_ENV=development, DB_NAME=gridwatch and a local
+   PostgreSQL instance on localhost, 127.0.0.1 or ::1. Use the existing migrated
+   database. Check the database and intended grants before any seed operation.
+2. If approved and needed, run `npm run seed:permissions` separately. Review its
+   results. Bootstrap requires the exact existing Administrator role and the
+   current catalog's Administrator keys and metadata. Missing or extra grants
+   block creation. Resolve discrepancies with the team. Bootstrap never seeds.
+3. In an interactive local terminal run `npm run bootstrap:admin` without
+   arguments. The command checks the actual database and both PostgreSQL
+   connection addresses on the same connection used to insert the account.
+   Confirm only the intended target by typing `CREATE ADMIN ON gridwatch`.
+4. Enter the Administrator's full name and email. Enter and confirm a unique
+   password in the hidden prompts. Use a password manager. Never put credentials
+   in command arguments, files, shell history or shared examples.
+5. Check the creation event and sign in through the existing login endpoint.
+   The transaction rejects concurrent bootstrap attempts and any existing
+   Administrator, even an archived, disabled or locked one. If blocked,
+   investigate the existing account with the team. Do not bypass the checks.
+
+### POST /api/users
+
+Use the Administrator's login cookie. The server checks the trusted request,
+authentication, both users.create and users.assign_role, and the current
+Administrator role. Neither permission alone suffices. Send these headers
+using the exact configured origin.
+
+```http
+POST /api/users
+Origin: http://localhost:5173
+Content-Type: application/json
+X-GridWatch-Request: 1
+```
+
+Example Postman body with a private, request-specific password variable
+
+```json
+{
+  "full_name": "Example Dispatcher",
+  "email": "dispatcher@example.test",
+  "password": "{{private_employee_password}}",
+  "role_name": "Dispatcher",
+  "employee_no": "DEMO-DISPATCH",
+  "phone": null
+}
+```
+
+- full_name is required, nonblank and at most 120 characters. Email is trimmed
+  and compared case-sensitively, exactly as at login. Case variants are distinct.
+  Email must pass login validation and fit the 254-character column.
+- New passwords must be nonblank, at least 15 Unicode code points and at most
+  1024 UTF-8 bytes. Spaces are preserved. No case or symbol mix is required.
+  Legacy login rules remain unchanged. Argon2id hashing occurs before insertion.
+- role_name must match one of the five names below exactly. Optional employee_no
+  and phone accept null or trimmed nonblank strings up to 30 characters.
+  Email and non-null employee numbers are unique. Additional fields are rejected.
+  The server sets account_status to active and is_active to true.
+
+HTTP 201 example with illustrative database IDs
+
+```json
+{
+  "success": true,
+  "message": "User created.",
+  "data": {
+    "user": {
+      "user_id": "42",
+      "full_name": "Example Dispatcher",
+      "email": "dispatcher@example.test",
+      "role": { "role_id": "2", "role_name": "Dispatcher" }
+    }
+  }
+}
+```
+
+No session is issued for the employee. The caller keeps the Administrator cookie.
+Errors use success false and null data. Expect 400 for invalid fields, unknown
+roles or invalid JSON, 401 for missing or invalid authentication, 403 for
+untrusted requests, insufficient access or an Administrator target, 409 for a
+duplicate email or employee number and 413 for bodies over 16 KiB.
+
+### Postman demonstration procedure
+
+After approval, sign in as the bootstrapped Administrator using the login steps
+above. Keep the cookie jar enabled and use the same hostname for all requests.
+POST to http://localhost:5000/api/users with the three headers and raw JSON.
+Repeat once per row with a distinct name, address, private password and unique
+employee number if supplied. Use addresses controlled by the demo operator.
+Keep passwords out of synced collections, exports, request logs and screenshots.
+
+| Exact role_name | Suggested demonstration |
+|---|---|
+| Consumer-Service Agent | Check outage reporting permissions |
+| Dispatcher | Check classification and crew assignment permissions |
+| Field Technician | Check diagnosis and assignment acceptance permissions |
+| Supervisor | Check restoration review permissions |
+| Maintenance Planner | Check maintenance planning permissions |
+
+Use the original bootstrap account for the Administrator demonstration.
+Log out between accounts. Sign in with each new account, request GET /api/auth/me
+and compare the role and mapped permission keys with the Phase 4 matrix.
+Provisioning alone does not assign crews, territories or operational records.
+
+Successful creation emits an account.created operational event with actor_id,
+user_id, role and timestamp. The first account uses local-bootstrap as the
+actor identifier because no authenticated user exists yet. This event does
+not replace the future persistent audit-log module. Never log request bodies.
+
+### Verification
+
+From server, run `node --test --test-concurrency=1 "test/*.test.js"` with the
+migrated gridwatch_migration_test database. The provisioning tests exercise the
+service inside rolled-back transactions and simulate terminal input separately.
+They never invoke the development bootstrap command.
