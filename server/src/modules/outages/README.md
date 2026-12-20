@@ -2,7 +2,7 @@
 
 **17 prepared controllers. No production routes are mounted.** The handlers
 run in isolated tests with injected dependencies. Methods, paths, role grants
-and final wire formats are provisional. The examples show controller behaviour
+and wire formats are provisional except for the agreed registration response. The examples show controller behaviour
 with sample adapter outputs. They make no promise of a live server or schema.
 
 ## Implementation and access
@@ -11,7 +11,7 @@ The [registration controller](controllers/outage.controller.js) calls
 [prepareOutageData](services/outage.service.js) and an injected save operation.
 Registration, listing, detail, classification, assessment, affected resource association,
 status update and history controllers are implemented and unit tested
-with injected dependencies. Production persistence is pending.
+with injected dependencies. Registration has a TypeORM adapter. Production wiring is pending.
 [prepareStatusChange](services/outage-status.service.js) prepares history
 entries for the persistence adapter. The other nine operations are in the
 [crew](controllers/crew-assignment.controller.js) and
@@ -87,12 +87,8 @@ revision together. A token must detect intervening changes even if the state
 later returns to its original value. Use the same authorization scope when
 reading and writing.
 
-- Registration alone calls `persistOutage(preparedData)` and returns its
-  resolved value directly. The adapter must throw on failure and return only
-  safe saved fields on success. Agree on a unique reference, initial history
-  and affected links in the creation transaction. The current report input
-  has no zone or asset IDs. Separate link requests cannot guarantee atomic
-  registration with affected records.
+- Registration calls `persistOutage(preparedData)`. See [registration](#register-an-outage)
+  for the transaction and six-field response. Zone and asset links are separate operations.
 - For revision-based writes recheck access, record links, current state and
   revision within the transaction. Roll back on failure. Return `committed`
   only after success, `conflict` for stale state and `duplicate` only where
@@ -144,7 +140,7 @@ sections below give their own readiness checks.
 
 | Operation | Required before production |
 | --- | --- |
-| Register | Enforce create permission, approve initial state and history, and return only safe fields from the save adapter. |
+| Register | Connect the create permission, registration policy and audit storage. Verify rollback in PostgreSQL. |
 | List | Scope queries and projections, agree on filters and pagination. |
 | Details | Confirm identifier format, customer field visibility and 403 versus 404 handling. |
 | Classify | Decide whether to expose a separate route and align permissions with status and assessment writes. |
@@ -189,7 +185,7 @@ Example registration error (400) with other required values valid
 
 ## Register an outage
 
-`POST /api/outages` submits a new report. Only the controller is implemented.
+`POST /api/outages` creates a New outage. The controller and adapter are ready for isolated use.
 Example request
 
 ```json
@@ -205,18 +201,38 @@ with all four fields above. Use these exact values.
 | description | Nonblank string, trimmed on preparation |
 | priority | low, medium, high, critical |
 | severity | minor, moderate, major, critical |
-| customer_name, customer_phone | Optional strings or null |
-| customer_email | Optional email string matching the validator or null |
+| customer_name, customer_phone | Optional strings or null, at most 120 and 30 characters respectively after trimming |
+| customer_email | Optional valid email up to 254 characters or null |
 | planned_start_at, estimated_restoration_at | Optional date strings accepted by Date.parse or null |
 
 Omitted optional fields become null. The controller ignores body
 `reported_by`. Invalid input returns 400. Saving requires an outage record
-linked to a verified user. The initial status and history policy are pending.
-The controller returns the saved result in `data`. Example 201 with illustrative data
+linked to the verified `req.user.user_id`. Example HTTP 201 after commit
 
 ```json
-{"success":true,"message":"Outage created successfully.","data":{"outage_type":"unplanned","description":"Power interruption","priority":"high","severity":"major"}}
+{"success":true,"message":"Outage created successfully.","data":{"outage_id":"21","outage_reference":"33463f11-8ee0-41d2-95ca-8dc17c7e81b2","outage_type":"unplanned","priority":"high","severity":"major","current_status":"New"}}
 ```
+
+Only these six data fields are public. BIGINT IDs remain decimal strings.
+Customer information, reporter identity and database metadata stay private.
+
+The [registration adapter](persistence/outage-registration.js) uses the existing
+DataSource. Inject `createPersistOutage(authorizeRegistration)` into the controller.
+Before mounting, require trusted requests, authentication and `outages.create`.
+The injected policy must check registration access in the transaction using
+`(manager, reporterId, preparedData)`. Only explicit true permits a write.
+Shared scope policy wiring and persistent audit logging remain pending.
+
+One READ COMMITTED transaction saves the outage with a generated UUID and
+status New, then inserts initial history from null to New with the same reporter
+as changed_by. Any failure rejects the transaction. Only PostgreSQL 23505 on
+the outage reference constraint triggers a fresh transaction with a new UUID
+(three total attempts). The controller waits for commit before sending 201.
+New to Reported requires separate authorization (`outages.submit_report`).
+Associate zones and assets separately after registration.
+
+Isolated tests mock TypeORM. Verify real generated IDs, constraints, rollback
+and concurrency against PostgreSQL before enabling the route.
 
 ## Read controller dependencies
 
@@ -264,8 +280,7 @@ Invalid references return 400 before `authorizeDetail(user, outageId)`.
 After authorization, `readDetail(outageId, scope)` returning null or
 undefined yields 404. If `project(record)` withholds the result by returning
 null or undefined, the controller returns 403 with no record data.
-Requires an outage lookup. Confirm the identifier returned by list and
-registration before wiring detail links. Customer data visibility is pending.
+Requires an outage lookup. Registration returns a decimal-string outage_id. Confirm list identifiers before wiring detail links. Customer data visibility is pending.
 Example 200
 
 ```json

@@ -32,8 +32,13 @@ const makeResponse = () => ({
 });
 
 test('creates an outage using the authenticated reporter and prepared fields', async (t) => {
-  const saved = { id: 21, reported_by: user.user_id };
-  const persist = t.mock.fn(async () => saved);
+  const saved = {
+    outage_id: '21', outage_reference: '33463f11-8ee0-41d2-95ca-8dc17c7e81b2',
+    outage_type: 'unplanned', priority: 'high', severity: 'major', current_status: 'New',
+  };
+  const persist = t.mock.fn(async () => ({
+    ...saved, reported_by: user.user_id, customer_phone: 'private', created_at: 'internal',
+  }));
   const res = makeResponse();
   await createOutageController(persist)({ user, body }, res, assert.fail);
 
@@ -52,7 +57,7 @@ test('creates an outage using the authenticated reporter and prepared fields', a
 
 test('uses the verified BIGINT string even when request data claims another actor', async (t) => {
   const user_id = '9223372036854775807';
-  const persist = t.mock.fn(async () => ({ id: '21' }));
+  const persist = t.mock.fn(async () => ({ outage_id: '21' }));
   const res = makeResponse();
   const req = {
     user: { user_id, id: '10' },

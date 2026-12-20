@@ -26,7 +26,14 @@ export const createOutageController = (persistOutage) => async (req, res, next) 
     return res.status(201).json({
       success: true,
       message: 'Outage created successfully.',
-      data: outage,
+      data: {
+        outage_id: outage.outage_id,
+        outage_reference: outage.outage_reference,
+        outage_type: outage.outage_type,
+        priority: outage.priority,
+        severity: outage.severity,
+        current_status: outage.current_status,
+      },
     });
   } catch (error) {
     next(error);

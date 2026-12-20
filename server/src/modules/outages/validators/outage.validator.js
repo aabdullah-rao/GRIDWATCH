@@ -72,6 +72,15 @@ export const validateOutage = (data) => {
     errors.push('customer_email must be a valid email address.');
   }
 
+  const limits = { customer_name: 120, customer_phone: 30, customer_email: 254 };
+  for (const [field, limit] of Object.entries(limits)) {
+    // Count Unicode characters in the trimmed value that will be stored.
+    const value = data[field];
+    if (typeof value === 'string' && [...value.trim()].length > limit) {
+      errors.push(`${field} must be at most ${limit} characters.`);
+    }
+  }
+
   const dateFields = [
     'planned_start_at',
     'estimated_restoration_at',
