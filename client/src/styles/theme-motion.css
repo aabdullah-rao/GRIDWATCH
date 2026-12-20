@@ -19,13 +19,13 @@
 
 /* For gradients with different angles or stop counts, layer the dark
    gradient behind the content and keep the light base opaque. */
-:is(.hero a, .sidebar__link[aria-current="page"], .theme-gradient) {
+:is(.primary-action, .sidebar__link[aria-current="page"], .theme-gradient) {
   position: relative;
   isolation: isolate;
   background-image: var(--gradient-light);
 }
 
-:is(.hero a, .sidebar__link[aria-current="page"], .theme-gradient)::before {
+:is(.primary-action, .sidebar__link[aria-current="page"], .theme-gradient)::before {
   content: "";
   position: absolute;
   inset: 0;
@@ -36,11 +36,16 @@
   opacity: 0;
 }
 
-[data-theme="dark"] :is(.hero a, .sidebar__link[aria-current="page"], .theme-gradient)::before {
+[data-theme="dark"] :is(.primary-action, .sidebar__link[aria-current="page"], .theme-gradient)::before {
   opacity: 1;
 }
 
+.theme-artwork img + img { opacity: 0; }
+.theme-artwork[data-alternate] img + img { opacity: 1; }
+
 @media (prefers-reduced-motion: no-preference) {
+  .theme-artwork img + img { transition: opacity var(--theme-art-time) ease-in-out; }
+
   /* Foreground and surface luminance cross mid-fade. Give text a temporary
      contrasting edge, inherited from the root without moving any glyphs. */
   :root[data-theme-changing] {
@@ -53,7 +58,7 @@
   }
 
   /* Keep the hero copy legible over the two overlapping illustrations. */
-  :root[data-theme-changing] .hero :is(h2, p) {
+  :root[data-theme-changing] :is(.hero, .login__copy) :is(h2, p) {
     animation: hero-contrast var(--theme-surface-time) ease-in-out;
     text-shadow: none;
   }
@@ -63,17 +68,19 @@
     38%, 52% { filter: drop-shadow(0 0 1px #070310) drop-shadow(0 1px 2px #070310); }
   }
 
-  .hero a { text-shadow: none; }
+  .primary-action { text-shadow: none; }
 
   /* Opt in future custom surfaces with .theme-surface. Leave outlines,
      dimensions and interactive transforms under component control. */
   :root[data-theme-changing],
   :root[data-theme-changing] :where(
     .theme-surface, .app-layout, .sidebar, .header, .skip-link, .not-found,
-    .sidebar__heading, .sidebar__unavailable, .sidebar__brand b, .sidebar__link,
+    .sidebar__heading, .sidebar__unavailable, .brand b, .sidebar__link,
     .hero, .hero strong, .hero strong span, .summary-card, .summary-card__empty,
     .panel, .panel__empty, .icon, .header time span,
-    button, input, textarea, select, .theme-toggle svg, .hero a
+    .login__copy p, .login__copy h2 span, .login-form, .login-form h1,
+    .login-form label, .login-form [role="alert"],
+    button, input, textarea, select, .theme-toggle svg, .primary-action
   ) {
     transition:
       background-color var(--theme-surface-time) ease-in-out,
@@ -88,7 +95,11 @@
       --theme-highlight var(--theme-surface-time) ease-in-out;
   }
 
-  :root[data-theme-changing] :is(.hero a, .sidebar__link[aria-current="page"], .theme-gradient)::before {
+  :root[data-theme-changing] input::placeholder {
+    transition: color var(--theme-text-time) ease-in-out;
+  }
+
+  :root[data-theme-changing] :is(.primary-action, .sidebar__link[aria-current="page"], .theme-gradient)::before {
     transition: opacity var(--theme-action-time) ease-in-out;
   }
 }

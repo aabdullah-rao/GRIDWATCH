@@ -23,7 +23,7 @@ export default function ThemeArtwork({ className }) {
 
   // An opaque base under a single fading layer avoids a translucent midpoint.
   return (
-    <div ref={container} className={className} aria-hidden="true"
+    <div ref={container} className={`theme-artwork ${className}`} aria-hidden="true"
       data-alternate={ready && theme !== initial ? '' : undefined}>
       <img src={artwork[initial]} alt="" />
       <img src={initial === 'dark' ? light : dark} alt="" fetchPriority="low" />
