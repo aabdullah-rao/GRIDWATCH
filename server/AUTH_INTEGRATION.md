@@ -41,7 +41,7 @@ an agent with the baseline grants
   "full_name": "Example Agent",
   "email": "agent@example.test",
   "role": { "role_id": "7", "role_name": "Consumer-Service Agent" },
-  "permissions": ["assets.read", "outages.create", "outages.read", "service_areas.read"]
+  "permissions": ["assets.read", "outages.associate_affected_resources", "outages.create", "outages.read", "outages.submit_report", "service_areas.read"]
 }
 ```
 
@@ -86,7 +86,8 @@ exception messages reaching the client.
 
 ## Proposed baseline by exact permission key
 
-Database grants can differ. Use the current server profile for decisions.
+The proposed catalog contains 34 keys and 66 grants. Wait for team approval
+before upgrading gridwatch. Database grants can differ. Use the current server profile for decisions.
 The source of truth for baseline seeding is `src/config/permissions.js`.
 
 | Key | Consumer-Service Agent | Dispatcher | Field Technician | Supervisor | Maintenance Planner | Administrator |
@@ -105,7 +106,10 @@ The source of truth for baseline seeding is `src/config/permissions.js`.
 | users.assign_role | - | - | - | - | - | Yes |
 | outages.read | Yes | Yes | Yes | Yes | - | Yes |
 | outages.create | Yes | - | - | - | - | - |
+| outages.submit_report | Yes | - | - | - | - | - |
 | outages.classify | - | Yes | - | - | - | - |
+| outages.update_priority_severity | - | Yes | - | - | - | - |
+| outages.associate_affected_resources | Yes | Yes | - | - | - | - |
 | outages.cancel | - | Yes | - | Yes | - | - |
 | outages.assign_crew | - | Yes | - | - | - | - |
 | outages.diagnose | - | - | Yes | - | - | - |
@@ -122,6 +126,11 @@ The source of truth for baseline seeding is `src/config/permissions.js`.
 | maintenance_plans.read | - | Yes | Yes | Yes | Yes | Yes |
 | maintenance_plans.create | - | - | - | - | Yes | Yes |
 | maintenance_plans.update | - | - | - | - | Yes | Yes |
+
+Use separate gates for report submission and priority/severity updates.
+Before linking affected resources, require outages.associate_affected_resources
+and enforce record access for the outage and every resource, service-area
+scope and workflow eligibility. Those additional checks are pending.
 
 ## Branch handoff
 
