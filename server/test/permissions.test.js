@@ -9,8 +9,10 @@ const planning = [...operations, 'crews.read', 'assets.create', 'assets.update',
   'assets.archive', 'maintenance_plans.create', 'maintenance_plans.update'];
 
 const expected = {
-  'Consumer-Service Agent': [...common, 'outages.read', 'outages.create'],
+  'Consumer-Service Agent': [...common, 'outages.read', 'outages.create',
+    'outages.submit_report', 'outages.associate_affected_resources'],
   Dispatcher: [...operations, 'crews.read', 'outages.read', 'outages.classify',
+    'outages.update_priority_severity', 'outages.associate_affected_resources',
     'outages.cancel', 'outages.assign_crew', 'assignments.withdraw'],
   'Field Technician': [...operations, 'outages.read', 'outages.diagnose', 'outages.repair',
     'outages.submit_restoration', 'assignments.accept', 'assignments.reject'],
@@ -23,8 +25,8 @@ const expected = {
 
 test('catalog has unique valid keys and only the six proposed role grants', () => {
   const actual = {};
-  assert.equal(new Set(permissions.map(row => row.permission_key)).size, 31);
-  assert.equal(permissions.length, 31);
+  assert.equal(new Set(permissions.map(row => row.permission_key)).size, 34);
+  assert.equal(permissions.length, 34);
   for (const row of permissions) {
     assert.match(row.permission_key, /^[a-z_]+\.[a-z_]+$/);
     assert.ok(isPermission(row.permission_key));
@@ -36,6 +38,8 @@ test('catalog has unique valid keys and only the six proposed role grants', () =
   for (const list of Object.values(actual)) list.sort();
   for (const list of Object.values(expected)) list.sort();
   assert.deepEqual(actual, expected);
+  assert.deepEqual(Object.keys(expected).map(name => actual[name].length), [6, 12, 10, 10, 10, 18]);
+  assert.equal(Object.values(actual).flat().length, 66);
 });
 
 test('action gate ignores client claims, denies unknown keys and has no Administrator bypass', () => {
@@ -54,6 +58,15 @@ test('action gate ignores client claims, denies unknown keys and has no Administ
       assert.equal(res.code, status);
       assert.deepEqual(res.body, { success: false, data: null,
         message: status === 401 ? 'Authentication required.' : 'Permission denied.' });
+    }
+  }
+  for (const action of ['outages.submit_report', 'outages.update_priority_severity',
+    'outages.associate_affected_resources']) {
+    check(action, undefined, 401);
+    check(action, { permissions: ['outages.create', 'outages.classify', '*'] }, 403);
+    for (const [role_name, grants] of Object.entries(expected)) {
+      const mapped = permissions.filter(row => row.roles.includes(role_name)).map(row => row.permission_key);
+      check(action, { role: { role_name }, permissions: mapped }, grants.includes(action) ? 200 : 403);
     }
   }
   check(key, undefined, 401);

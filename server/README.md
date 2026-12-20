@@ -313,8 +313,8 @@ expired sessions can still clear the browser cookie.
 
 ## Phase 4 permission integration
 
-The proposed baseline in `src/config/permissions.js` contains 31 exact keys
-and 62 role grants. Each key uses resource.action. The resource is also the
+The proposed baseline in `src/config/permissions.js` contains 34 exact keys
+and 66 role grants. Each key uses resource.action. The resource is also the
 permission module. The table lists grants only. There is no Administrator
 wildcard and no implied access to other actions on the same resource.
 
@@ -334,7 +334,10 @@ wildcard and no implied access to other actions on the same resource.
 | users.assign_role | - | - | - | - | - | Yes |
 | outages.read | Yes | Yes | Yes | Yes | - | Yes |
 | outages.create | Yes | - | - | - | - | - |
+| outages.submit_report | Yes | - | - | - | - | - |
 | outages.classify | - | Yes | - | - | - | - |
+| outages.update_priority_severity | - | Yes | - | - | - | - |
+| outages.associate_affected_resources | Yes | Yes | - | - | - | - |
 | outages.cancel | - | Yes | - | Yes | - | - |
 | outages.assign_crew | - | Yes | - | - | - | - |
 | outages.diagnose | - | - | Yes | - | - | - |
@@ -351,6 +354,21 @@ wildcard and no implied access to other actions on the same resource.
 | maintenance_plans.read | - | Yes | Yes | Yes | Yes | Yes |
 | maintenance_plans.create | - | - | - | - | Yes | Yes |
 | maintenance_plans.update | - | - | - | - | Yes | Yes |
+
+### Proposed outage permissions
+
+Compared with the 31-key, 62-grant baseline, an approved upgrade adds three
+permissions and four grants. Consumer-Service Agent and Dispatcher now have
+6 and 12 proposed grants respectively. Field Technician, Supervisor and
+Maintenance Planner retain 10 each. Administrator retains 18.
+
+Report submission and priority/severity updates require their own exact keys.
+Creation and classification do not imply these actions. Before associating
+affected resources, check access to the specific outage and each resource,
+their service-area scope and whether the current workflow state permits the
+association. These record-level and workflow checks remain pending.
+
+Do not seed gridwatch with this proposal until final team approval.
 
 ### Manual seeding
 
