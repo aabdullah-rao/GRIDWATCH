@@ -11,7 +11,7 @@ The [registration controller](controllers/outage.controller.js) calls
 [prepareOutageData](services/outage.service.js) and an injected save operation.
 Registration, listing, detail, classification, assessment, affected resource association,
 status update and history controllers are implemented and unit tested
-with injected dependencies. Registration has a TypeORM adapter. Production wiring is pending.
+with injected dependencies. Registration and listing have TypeORM adapters. Production wiring is pending.
 [prepareStatusChange](services/outage-status.service.js) prepares history
 entries for the persistence adapter. The other nine operations are in the
 [crew](controllers/crew-assignment.controller.js) and
@@ -141,7 +141,7 @@ sections below give their own readiness checks.
 | Operation | Required before production |
 | --- | --- |
 | Register | Connect the create permission, registration policy and audit storage. Verify rollback in PostgreSQL. |
-| List | Connect scoped filtering, counting, ordering and pagination to persistence. |
+| List | Connect the approved scope resolver and verify scoped counts and pages in PostgreSQL. |
 | Details | Confirm identifier format, customer field visibility and 403 versus 404 handling. |
 | Classify | Decide whether to expose a separate route and align permissions with status and assessment writes. |
 | Assessment | Approve partial update behaviour and conditional writes. |
@@ -258,7 +258,7 @@ before exposing the detail endpoint.
 ## List outages
 
 `GET /api/outages` accepts no body. The controller validates the following
-query parameters. The production route and TypeORM listing adapter are pending.
+query parameters. The TypeORM adapter is implemented. Production authorization and route wiring are pending.
 
 | Parameter | Accepted values |
 | --- | --- |
@@ -317,8 +317,39 @@ incomplete grants return 403 before persistence.
    array is empty and the original total is retained. Inconsistent counts,
    page sizes or invalid projected fields go to error middleware.
 
-Isolated mocks verify forwarding and response handling. Database access scope,
-search, counts and ordering still require implementation and integration tests.
+### Listing persistence and access
+
+Inject the [listing adapter](persistence/outage-list.js) as
+`readList = createReadList(resolveOutageIds)`. Its second factory argument
+defaults to the application DataSource. Tests inject a mock instead.
+
+The following is a local interface for isolated testing, pending Abdullah's
+shared record-level authorization contract. The trusted grant uses an opaque
+JavaScript Symbol as its scope, as in the controller tests. Never deserialize
+scope from the request. The mandatory backend dependency
+`resolveOutageIds(manager, scope)` must verify the exact token for the caller
+and return only authorized decimal-string outage IDs using the supplied
+transaction manager. Return null for unknown tokens (403) and an empty array
+for valid access with no visible outages. Missing or malformed scopes and
+invalid ID lists fail closed. No role rules or SQL fragments come from scope.
+
+The adapter binds the ID array with PostgreSQL ANY, then adds AND conditions
+for the supplied filters. Reference search uses a bound ILIKE pattern with
+literal percent, underscore and backslash characters. For example,
+`GET /api/outages?page=2&limit=10&search=A%25B&priority=high` searches for
+the literal substring `A%B` ignoring case and skips ten matching records.
+
+The same query builder counts first, then orders and pages only the seven
+fields in the response example. REPEATABLE READ keeps the count and page
+on one snapshot so concurrent writes cannot change the matching set between
+the two statements. Separate page requests use separate snapshots and may
+see shifted results. Large authorization ID lists can consume memory and
+should be reviewed with Abdullah before production rollout.
+
+Isolated mocks cover query construction and controller behaviour. Verify
+actual PostgreSQL ID binding, matching, access restrictions, timestamp ties
+and concurrent writes with integration tests before exposing this route.
+
 Future additions include affected service area and assigned crew summaries,
 description and service area search, service area and reporting date filters,
 version fields and record-specific allowed actions.
