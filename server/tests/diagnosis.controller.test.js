@@ -5,7 +5,7 @@ import {
   getDiagnosisHistoryController,
 } from '../src/modules/outages/controllers/diagnosis.controller.js';
 
-const user = { id: 7 };
+const user = { user_id: '7' };
 const outageId = 'outage-ref';
 const assignmentId = 'assignment-ref';
 const scope = Symbol('authorized pair');
@@ -156,7 +156,7 @@ test('records only the diagnosis for the verified technician and scoped assignme
   assert.deepEqual(f.validateCategories.mock.calls[0].arguments, ['Electrical Fault', 3, scope]);
   assert.equal(f.commitDiagnosis.mock.callCount(), 1);
   assert.deepEqual(f.commitDiagnosis.mock.calls[0].arguments, [{
-    outage_id: outageId, crew_assignment_id: assignmentId, recorded_by: user.id,
+    outage_id: outageId, crew_assignment_id: assignmentId, recorded_by: user.user_id,
     fault_category: 'Electrical Fault', root_cause_category_id: 3,
     diagnosis_details: 'Transformer overheating detected', arrived_at, diagnosed_at,
   }, token, scope]);
@@ -287,7 +287,7 @@ test('root-cause updates send only the new reference and preserve diagnosis and 
   assert.deepEqual(f.readRootCauseContext.mock.calls[0].arguments, [target, scope]);
   assert.deepEqual(f.validateCategories.mock.calls[0].arguments, ['Electrical Fault', 3, scope]);
   assert.equal(f.commitRootCause.mock.callCount(), 1);
-  assert.deepEqual(f.commitRootCause.mock.calls[0].arguments, [target, 3, user.id, token, scope]);
+  assert.deepEqual(f.commitRootCause.mock.calls[0].arguments, [target, 3, user.user_id, token, scope]);
   assert.equal(f.res.statusCode, 200);
   assert.deepEqual(f.res.body, { success: true, message: 'Root-cause category updated.', data: null });
 });
@@ -401,7 +401,7 @@ test('records only the repair with verified actor and revision, preserving diagn
   assert.deepEqual(f.readRepairContext.mock.calls[0].arguments, [target, scope]);
   assert.equal(f.commitRepair.mock.callCount(), 1);
   assert.deepEqual(f.commitRepair.mock.calls[0].arguments, [
-    target, { repair_activity: 'Replaced connector', ...times }, user.id, token, scope,
+    target, { repair_activity: 'Replaced connector', ...times }, user.user_id, token, scope,
   ]);
   assert.equal(f.res.statusCode, 201);
   assert.deepEqual(f.res.body, { success: true, message: 'Repair activity recorded.', data: null });

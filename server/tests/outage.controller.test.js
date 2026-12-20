@@ -12,6 +12,7 @@ import {
   updateOutageStatusController,
 } from '../src/modules/outages/controllers/outage.controller.js';
 
+const user = { user_id: '7' };
 const body = {
   outage_type: 'unplanned',
   description: ' Power interruption ',
@@ -31,14 +32,14 @@ const makeResponse = () => ({
 });
 
 test('creates an outage using the authenticated reporter and prepared fields', async (t) => {
-  const saved = { id: 21, reported_by: 7 };
+  const saved = { id: 21, reported_by: user.user_id };
   const persist = t.mock.fn(async () => saved);
   const res = makeResponse();
-  await createOutageController(persist)({ user: { id: 7 }, body }, res, assert.fail);
+  await createOutageController(persist)({ user, body }, res, assert.fail);
 
   assert.equal(persist.mock.callCount(), 1);
   const [fields] = persist.mock.calls[0].arguments;
-  assert.equal(fields.reported_by, 7);
+  assert.equal(fields.reported_by, user.user_id);
   assert.equal(fields.description, 'Power interruption');
   assert.equal(fields.customer_email, null);
   assert.equal(res.statusCode, 201);
@@ -49,10 +50,50 @@ test('creates an outage using the authenticated reporter and prepared fields', a
   });
 });
 
+test('uses the verified BIGINT string even when request data claims another actor', async (t) => {
+  const user_id = '9223372036854775807';
+  const persist = t.mock.fn(async () => ({ id: '21' }));
+  const res = makeResponse();
+  const req = {
+    user: { user_id, id: '10' },
+    body: { ...body, user_id: '11' },
+    query: { user_id: '12' },
+    params: { user_id: '13' },
+  };
+  await createOutageController(persist)(req, res, assert.fail);
+  assert.equal(res.statusCode, 201);
+  assert.equal(persist.mock.calls[0].arguments[0].reported_by, user_id);
+});
+
+test('rejects an id-only profile even when request data supplies user_id', async (t) => {
+  const persist = t.mock.fn();
+  const res = makeResponse();
+  const req = {
+    user: { id: '7' },
+    body: { ...body, user_id: '7' },
+    query: { user_id: '7' },
+    params: { user_id: '7' },
+  };
+  await createOutageController(persist)(req, res, assert.fail);
+  assert.equal(res.statusCode, 401);
+  assert.equal(persist.mock.callCount(), 0);
+});
+
+test('rejects invalid authenticated IDs before authorizing a read', async (t) => {
+  const authorizeList = t.mock.fn();
+  const list = listOutagesController({ authorizeList });
+  for (const user_id of [7, 7n, ['7'], {}, '', ' 7', '0', '07', '-7', '7.1', '7x', '9223372036854775808']) {
+    const res = makeResponse();
+    await list({ user: { user_id } }, res, assert.fail);
+    assert.equal(res.statusCode, 401);
+  }
+  assert.equal(authorizeList.mock.callCount(), 0);
+});
+
 test('rejects a body-supplied reporter without an authenticated ID', async (t) => {
   const persist = t.mock.fn();
   const handler = createOutageController(persist);
-  for (const user of [undefined, {}, { id: null }, { id: ' ' }]) {
+  for (const user of [undefined, {}, { user_id: null }, { user_id: ' ' }]) {
     const res = makeResponse();
     await handler({ user, body }, res, assert.fail);
     assert.equal(res.statusCode, 401);
@@ -68,7 +109,7 @@ test('rejects a body-supplied reporter without an authenticated ID', async (t) =
 test('returns validation errors without saving invalid input', async (t) => {
   const persist = t.mock.fn();
   const res = makeResponse();
-  const req = { user: { id: 7 }, body: { ...body, description: ' ' } };
+  const req = { user, body: { ...body, description: ' ' } };
   await createOutageController(persist)(req, res, assert.fail);
 
   assert.equal(persist.mock.callCount(), 0);
@@ -85,7 +126,7 @@ test('forwards persistence failures to error middleware without responding', asy
   const persist = async () => { throw failure; };
   const next = t.mock.fn();
   const res = makeResponse();
-  await createOutageController(persist)({ user: { id: 7 }, body }, res, next);
+  await createOutageController(persist)({ user, body }, res, next);
 
   assert.equal(next.mock.callCount(), 1);
   assert.equal(next.mock.calls[0].arguments[0], failure);
@@ -93,7 +134,6 @@ test('forwards persistence failures to error middleware without responding', asy
   assert.equal(res.body, undefined);
 });
 
-const user = { id: 7 };
 const params = { outageId: 'opaque-ref' };
 const scope = Symbol('authorized scope');
 const visible = { description: 'Power interruption' };
@@ -156,7 +196,7 @@ for (const [name, factory] of [
     const handler = build(assert.fail, assert.fail);
     for (const [req, status] of [
       [{ params }, 401],
-      [{ user: { id: ' ' }, params }, 401],
+      [{ user: { user_id: ' ' }, params }, 401],
       [{ user, params, query: { page: '1' } }, 400],
       [{ user, params, query: { priority: 'high' } }, 400],
       [{ user, params, body }, 400],
@@ -304,7 +344,7 @@ for (const resource of ['zones', 'assets']) {
     assert.deepEqual(f.authorizeAssociation.mock.calls[0].arguments, [user, link]);
     assert.deepEqual(f.read.mock.calls[0].arguments, [link, scope]);
     assert.equal(f.commit.mock.callCount(), 1);
-    assert.deepEqual(f.commit.mock.calls[0].arguments, [link, token, user.id, scope]);
+    assert.deepEqual(f.commit.mock.calls[0].arguments, [link, token, user.user_id, scope]);
     assert.equal(f.res.statusCode, 200);
     assert.deepEqual(f.res.body, { success: true, message: 'Affected resource associated.', data: null });
   });
@@ -399,7 +439,7 @@ test('assessment uses authenticated actor, scoped revision and only the two appr
   assert.deepEqual(f.readAssessment.mock.calls[0].arguments, [params.outageId, scope]);
   assert.equal(f.commitAssessment.mock.callCount(), 1);
   assert.deepEqual(f.commitAssessment.mock.calls[0].arguments,
-    [params.outageId, token, assessment, user.id, scope]);
+    [params.outageId, token, assessment, user.user_id, scope]);
   assert.equal(f.res.statusCode, 200);
   assert.deepEqual(f.res.body, { success: true, message: 'Assessment updated.', data: assessment });
 });
@@ -503,7 +543,7 @@ test('classification commits the authorized assessment and authenticated history
   assert.deepEqual(changes, assessment);
   const data = { from_status: 'Under Review', to_status: 'Classified' };
   assert.ok(Number.isFinite(Date.parse(history.acted_at)));
-  assert.deepEqual(history, { ...data, acted_by: user.id, reason: 'Reviewed', acted_at: history.acted_at });
+  assert.deepEqual(history, { ...data, acted_by: user.user_id, reason: 'Reviewed', acted_at: history.acted_at });
   assert.equal(f.res.statusCode, 200);
   assert.deepEqual(f.res.body, { success: true, message: 'Outage classified.', data });
 });
@@ -592,7 +632,7 @@ test('commits one status and history change using stored state and authenticated
   assert.equal(expected, token);
   const data = { from_status: 'Reported', to_status: 'Under Review', reason: 'Review started' };
   assert.ok(Number.isFinite(Date.parse(change.acted_at)));
-  assert.deepEqual(change, { ...data, acted_by: user.id, acted_at: change.acted_at });
+  assert.deepEqual(change, { ...data, acted_by: user.user_id, acted_at: change.acted_at });
   assert.equal(f.res.statusCode, 200);
   assert.deepEqual(f.res.body, { success: true, message: 'Status updated.', data });
 });

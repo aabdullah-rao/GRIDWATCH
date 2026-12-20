@@ -1,8 +1,9 @@
-// Provisional contract pending Abdullah's middleware. It must verify the
-// caller and populate req.user.id before any outage handler runs.
 export const getUserId = (req) => {
-  const id = req.user?.id;
-  return id == null || String(id).trim() === '' ? null : id;
+  const id = req.user?.user_id;
+  if (typeof id !== 'string' || !/^[1-9]\d{0,18}$/.test(id)) return null;
+
+  // Check the PostgreSQL BIGINT limit without changing the actor's string ID.
+  return BigInt(id) <= 9223372036854775807n ? id : null;
 };
 
 export const reject = (res, status, message) =>

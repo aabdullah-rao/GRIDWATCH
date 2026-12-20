@@ -17,12 +17,15 @@ entries for the persistence adapter. The other nine operations are in the
 [crew](controllers/crew-assignment.controller.js) and
 [diagnosis](controllers/diagnosis.controller.js) controllers.
 
-Every operation below requires a verified user. Abdullah's authentication
-transport and identity contract are pending. All controllers provisionally read
-`req.user.id`. Never send reporter or actor identity in JSON. The
-[role seed](../../database/seeds/roles.seed.js) defines roles without an
-outage access matrix. **Pending** means the team must approve allowed roles
-and record visibility for that operation. No role has implied access.
+All 17 operations use the [approved authentication contract](../../../AUTH_INTEGRATION.md).
+Run `authenticate` before each handler. The shared helper reads only
+`req.user.user_id`, a positive decimal string from `"1"` to `"9223372036854775807"`
+without leading zeros. It uses BigInt only to check the range and returns
+the original string. A missing or invalid identity returns 401. The legacy
+`id` property and client-supplied actor claims cannot establish identity.
+
+Permission gates, record visibility and workflow checks remain separate.
+**Pending** means the team must confirm access before connecting the route.
 
 ## Rabbia — request and response guide
 
@@ -111,7 +114,7 @@ reading and writing.
 
 ### Abdullah — identity, permission and audit
 
-- Authenticate before every handler. Supply a verified, nonblank `req.user.id`
+- Authenticate before every handler. Supply the verified `req.user.user_id`
   and the trusted user context. Protect registration explicitly because its
   controller only checks identity. Agree on public versus internal identifiers.
 - Status and classification checks require literal `true`. Field steps
@@ -220,7 +223,7 @@ The controller returns the saved result in `data`. Example 201 with illustrative
 These are internal injection contracts for the unmounted handlers. The
 frontend never supplies an authorization scope, identity or field selection.
 
-- All read handlers require a nonblank authenticated user ID (401 if missing)
+- All read handlers require a valid authenticated user ID (401 if missing or invalid)
   and reject a supplied body or any query keys (400). No pagination defaults
   or filters are applied.
 - Authorization receives the verified user context. For detail and history it also
@@ -738,7 +741,7 @@ database before production use.
 Proposed `GET /api/outages/:outageId/crew-assignments/history` reads all
 visible assignment events for one outage.
 The outage ID is the only path parameter. Example authenticated request
-with an illustrative ID (authentication transport pending)
+with an illustrative ID (protected route wiring pending)
 
 ```http
 GET /api/outages/21/crew-assignments/history HTTP/1.1
@@ -958,7 +961,7 @@ return transitions. None defines a collection of diagnoses and repairs.
 The unmounted `getDiagnosisHistoryController` proposes
 `GET /api/outages/:outageId/crew-assignments/:assignmentId/diagnoses`.
 Example request with illustrative IDs and no body or
-query parameters (authentication transport pending)
+query parameters (protected route wiring pending)
 
 ```http
 GET /api/outages/21/crew-assignments/8/diagnoses HTTP/1.1
