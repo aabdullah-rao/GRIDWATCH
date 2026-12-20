@@ -146,23 +146,123 @@ const record = { ...visible, customer_phone: 'restricted' };
 const grant = (project) => ({ allowed: true, scope, project });
 const isValidId = (id) => id === params.outageId;
 
+const listRow = {
+  outage_id: '9223372036854775807', outage_reference: '33463f11-8ee0-41d2-95ca-8dc17c7e81b2',
+  outage_type: 'unplanned', priority: 'high', severity: 'major',
+  current_status: 'Under Review', created_at: '2026-12-01T12:00:00.000Z',
+};
+
 test('lists only projected records using the authenticated scope', async () => {
   const handler = listOutagesController({
-    authorizeList: async (caller) => {
+    authorizeList: async caller => {
       assert.equal(caller, user);
-      return grant(([first]) => [{ description: first.description }]);
+      return grant(rows => rows.map(row => ({ ...row, priority: 'high' })));
     },
-    readList: async (filter) => {
+    readList: async (filter, options) => {
       assert.equal(filter, scope);
-      return [record, { description: 'hidden' }];
+      assert.deepEqual(options, { page: 1, limit: 20, offset: 0, search: '' });
+      const row = {
+        ...listRow, priority: 'low', created_at: new Date(listRow.created_at),
+        customer_name: 'private', customer_phone: 'private', customer_email: 'private',
+        description: 'private', reported_by: '7', archived_at: null,
+      };
+      return { records: [row], total: 1 };
     },
   });
   const res = makeResponse();
   await handler({ user, query: {} }, res, assert.fail);
   assert.equal(res.statusCode, 200);
   assert.deepEqual(res.body, {
-    success: true, message: 'Outages retrieved.', data: [visible],
+    success: true, message: 'Outages retrieved.', data: [listRow],
+    meta: { page: 1, limit: 20, total: 1, totalPages: 1 },
   });
+});
+
+test('list forwards combined filters, trimmed reference and maximum limit', async () => {
+  const filters = {
+    priority: 'high', outage_type: 'unplanned', severity: 'major', current_status: 'Under Review',
+  };
+  const handler = listOutagesController({
+    authorizeList: () => grant(rows => rows),
+    readList: async (access, options) => {
+      assert.equal(access, scope);
+      assert.deepEqual(options, { page: 2, limit: 100, offset: 100, search: '33463F', ...filters });
+      return { records: [listRow], total: 101 };
+    },
+  });
+  const res = makeResponse();
+  await handler({ user, query: { page: '2', limit: '100', search: ' 33463F ', ...filters } }, res, assert.fail);
+  assert.deepEqual(res.body.meta, { page: 2, limit: 100, total: 101, totalPages: 2 });
+  assert.deepEqual(res.body.data, [listRow]);
+});
+
+test('list supports individual filters including terminal statuses and empty results', async () => {
+  for (const query of [
+    { search: 'AbC' }, { priority: 'critical' }, { severity: 'minor' },
+    { outage_type: 'planned' }, { current_status: 'New' },
+    { current_status: 'Closed' }, { current_status: 'Cancelled' },
+  ]) {
+    const handler = listOutagesController({
+      authorizeList: () => grant(rows => rows),
+      readList: async (access, options) => {
+        assert.deepEqual(options, { page: 1, limit: 20, offset: 0, search: '', ...query });
+        return { records: [], total: 0 };
+      },
+    });
+    const res = makeResponse();
+    await handler({ user, query }, res, assert.fail);
+    assert.deepEqual(res.body.data, []);
+    assert.deepEqual(res.body.meta, { page: 1, limit: 20, total: 0, totalPages: 0 });
+  }
+});
+
+test('list rejects invalid pagination and unsafe offsets before authorization', async () => {
+  const handler = listOutagesController({ authorizeList: assert.fail });
+  const queries = [{ limit: '101' }, { page: '9007199254740991', limit: '2' }];
+  for (const value of ['0', '-1', '1.5', '1e2', ' 1', '2x', '', '9007199254740992', 1, null]) {
+    queries.push({ page: value }, { limit: value });
+  }
+  for (const query of queries) {
+    const res = makeResponse();
+    await handler({ user, query }, res, assert.fail);
+    assert.equal(res.statusCode, 400);
+    assert.deepEqual(res.body, { success: false, message: 'Invalid outage list query.', data: null });
+  }
+});
+
+test('list rejects duplicate, nested, unsupported, spoofed and invalid filters', async () => {
+  const handler = listOutagesController({ authorizeList: assert.fail });
+  for (const query of [
+    { page: ['1', '2'] }, { search: ['x'] }, { priority: { value: 'high' } },
+    { 'priority[]': 'high' }, { constructor: 'x' }, { user_id: '42' }, { sort: 'priority' },
+    { service_area: '1' }, { priority: 'urgent' }, { current_status: 'constructor' },
+    { current_status: 'closed' }, { severity: 'high' }, { outage_type: 'other' },
+  ]) {
+    const res = makeResponse();
+    await handler({ user, query }, res, assert.fail);
+    assert.equal(res.statusCode, 400);
+  }
+});
+
+test('list forwards malformed results and projections without sending misleading metadata', async t => {
+  const page = { records: [listRow], total: 1 };
+  for (const [result, project = rows => rows] of [
+    [null], [{}], [{ records: {}, total: 0 }], [{ ...page, total: '1' }],
+    [{ ...page, total: -1 }], [{ ...page, total: 1.5 }], [{ ...page, total: 0 }],
+    [{ ...page, total: 2 }], [page, () => null], [page, () => []],
+    [page, () => [{ ...listRow, outage_id: 7 }]], [page, () => [{}]],
+    [page, () => [{ ...listRow, created_at: '2026-02-30T12:00:00Z' }]],
+  ]) {
+    const handler = listOutagesController({
+      authorizeList: () => grant(project), readList: async () => result,
+    });
+    const res = makeResponse();
+    const next = t.mock.fn();
+    await handler({ user }, res, next);
+    assert.equal(next.mock.callCount(), 1);
+    assert.ok(next.mock.calls[0].arguments[0] instanceof Error);
+    assert.equal(res.statusCode, undefined);
+  }
 });
 
 test('returns only authorized detail fields for the validated reference', async () => {
@@ -202,8 +302,8 @@ for (const [name, factory] of [
     for (const [req, status] of [
       [{ params }, 401],
       [{ user: { user_id: ' ' }, params }, 401],
-      [{ user, params, query: { page: '1' } }, 400],
-      [{ user, params, query: { priority: 'high' } }, 400],
+      [{ user, params, query: { page: name === 'list' ? '0' : '1' } }, 400],
+      [{ user, params, query: { priority: name === 'list' ? 'invalid' : 'high' } }, 400],
       [{ user, params, body }, 400],
     ]) {
       const res = makeResponse();

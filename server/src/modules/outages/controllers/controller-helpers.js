@@ -1,9 +1,11 @@
+export const validBigIntId = (id) => {
+  if (typeof id !== 'string' || !/^[1-9]\d{0,18}$/.test(id)) return false;
+  return BigInt(id) <= 9223372036854775807n;
+};
+
 export const getUserId = (req) => {
   const id = req.user?.user_id;
-  if (typeof id !== 'string' || !/^[1-9]\d{0,18}$/.test(id)) return null;
-
-  // Check the PostgreSQL BIGINT limit without changing the actor's string ID.
-  return BigInt(id) <= 9223372036854775807n ? id : null;
+  return validBigIntId(id) ? id : null;
 };
 
 export const reject = (res, status, message) =>
@@ -14,13 +16,18 @@ export const validOutageId = async (id, isValidId) =>
 
 export { validOutageId as validPathId };
 
-export const readController = (handle) => async (req, res, next) => {
+export const readController = (handle, validateQuery) => async (req, res, next) => {
   try {
     if (getUserId(req) === null) {
       return reject(res, 401, 'Authentication required.');
     }
-    if (req.body != null || Object.keys(req.query ?? {}).length) {
+    if (req.body != null || (!validateQuery && Object.keys(req.query ?? {}).length)) {
       return reject(res, 400, 'No body or query parameters expected.');
+    }
+    if (validateQuery) {
+      const options = validateQuery(req.query);
+      if (!options) return reject(res, 400, 'Invalid outage list query.');
+      return await handle(req, res, options);
     }
     return await handle(req, res);
   } catch (error) {

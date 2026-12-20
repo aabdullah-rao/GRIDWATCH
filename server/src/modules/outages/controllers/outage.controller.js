@@ -1,8 +1,8 @@
 import { prepareOutageData } from '../services/outage.service.js';
 import { prepareStatusChange } from '../services/outage-status.service.js';
-import { validatePrioritySeverity } from '../validators/outage.validator.js';
+import { validatePrioritySeverity, validateListQuery, validListFields } from '../validators/outage.validator.js';
 import {
-  getUserId, reject, validOutageId, validPathId, readController, hasAccess, historyController,
+  getUserId, validBigIntId, reject, validOutageId, validPathId, readController, hasAccess, historyController,
 } from './controller-helpers.js';
 
 // persistOutage receives prepared fields and resolves to the saved outage.
@@ -40,16 +40,55 @@ export const createOutageController = (persistOutage) => async (req, res, next) 
   }
 };
 
+function listItem(row) {
+  if (!validBigIntId(row?.outage_id) || typeof row.outage_reference !== 'string' ||
+      !row.outage_reference.trim() || !validListFields(row)) {
+    throw new TypeError('Invalid outage list item.');
+  }
+
+  const created = row.created_at;
+  if (!(created instanceof Date) &&
+      (typeof created !== 'string' || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d{1,3})?Z$/.test(created))) {
+    throw new TypeError('Invalid outage creation timestamp.');
+  }
+  const timestamp = new Date(created).toISOString();
+  if (typeof created === 'string' && !timestamp.startsWith(created.slice(0, 19))) {
+    throw new TypeError('Invalid outage creation timestamp.');
+  }
+
+  return {
+    outage_id: row.outage_id,
+    outage_reference: row.outage_reference,
+    outage_type: row.outage_type,
+    priority: row.priority,
+    severity: row.severity,
+    current_status: row.current_status,
+    created_at: timestamp,
+  };
+}
+
 export const listOutagesController = ({ authorizeList, readList }) =>
-  readController(async (req, res) => {
+  readController(async (req, res, options) => {
     const grant = await authorizeList(req.user);
     if (!hasAccess(grant)) return reject(res, 403, 'Access denied.');
 
-    const records = await readList(grant.scope);
-    const data = await grant.project(records);
-    if (!Array.isArray(data)) throw new TypeError('Invalid outage list projection.');
-    return res.status(200).json({ success: true, message: 'Outages retrieved.', data });
-  });
+    // Both the page and count must come from the same authorized, filtered set.
+    const { page, limit, offset } = options;
+    const { records, total } = await readList(grant.scope, options);
+    if (!Number.isSafeInteger(total) || total < 0 || !Array.isArray(records)) {
+      throw new TypeError('Invalid outage list result.');
+    }
+    const expected = Math.min(limit, Math.max(0, total - offset));
+    if (records.length !== expected) throw new TypeError('Inconsistent outage page.');
+
+    const visible = await grant.project(records);
+    if (!Array.isArray(visible) || visible.length !== expected) {
+      throw new TypeError('Invalid outage list projection.');
+    }
+    const data = Array.from(visible, listItem);
+    const meta = { page, limit, total, totalPages: Math.ceil(total / limit) };
+    return res.status(200).json({ success: true, message: 'Outages retrieved.', data, meta });
+  }, validateListQuery);
 
 export const getOutageController = ({ isValidId, authorizeDetail, readDetail }) =>
   readController(async (req, res) => {

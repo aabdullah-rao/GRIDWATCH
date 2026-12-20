@@ -1,3 +1,5 @@
+import { outageStatuses } from './outage-status.validator.js';
+
 const allowedTypes = ['planned', 'unplanned'];
 
 const allowedPriorities = [
@@ -13,6 +15,39 @@ const allowedSeverities = [
   'major',
   'critical',
 ];
+
+const listFilters = {
+  outage_type: allowedTypes,
+  priority: allowedPriorities,
+  severity: allowedSeverities,
+  current_status: [...outageStatuses],
+};
+
+export function validateListQuery(query = {}) {
+  if (!query || typeof query !== 'object' || Array.isArray(query)) return null;
+  const options = { page: 1, limit: 20, search: '' };
+  for (const [key, value] of Object.entries(query)) {
+    // Repeated query keys arrive as arrays.
+    if (typeof value !== 'string') return null;
+    if (key === 'page' || key === 'limit') {
+      if (!/^[1-9]\d*$/.test(value) || !Number.isSafeInteger(Number(value))) return null;
+      options[key] = Number(value);
+    } else if (key === 'search') {
+      options.search = value.trim();
+    } else if (Object.hasOwn(listFilters, key) && listFilters[key].includes(value)) {
+      options[key] = value;
+    } else {
+      return null;
+    }
+  }
+  options.offset = (options.page - 1) * options.limit;
+  if (options.limit > 100 || !Number.isSafeInteger(options.offset)) return null;
+  return options;
+}
+
+export const validListFields = row => Object.entries(listFilters).every(
+  ([key, values]) => values.includes(row[key])
+);
 
 export const validatePrioritySeverity = ({ priority, severity }) => {
   const errors = [];

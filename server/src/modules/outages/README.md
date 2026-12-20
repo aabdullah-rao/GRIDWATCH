@@ -2,7 +2,7 @@
 
 **17 prepared controllers. No production routes are mounted.** The handlers
 run in isolated tests with injected dependencies. Methods, paths, role grants
-and wire formats are provisional except for the agreed registration response. The examples show controller behaviour
+and wire formats are provisional except for the agreed registration and listing responses. The examples show controller behaviour
 with sample adapter outputs. They make no promise of a live server or schema.
 
 ## Implementation and access
@@ -33,7 +33,7 @@ Each link opens the operation's path template, body, success JSON, errors
 and dependency contract. The request column supplies a concrete example
 using outage 21, assignment 8, diagnosis 12 and zone 4. Substitute authorized
 references from the backend. Examples are independent scenarios. Use the
-linked example body unless the row says **none**. No query keys are defined.
+linked example body unless the row says **none**. Only listing accepts query parameters.
 
 Actors are workflow intentions from SAD UC-02–05 and §§5.2–5.3. They do
 not resolve the broader access matrix in §3 or confer permissions. **Pending**
@@ -129,7 +129,7 @@ reading and writing.
 ### Entire team — decisions before production
 
 Confirm route names, role grants, auth transport, ID discovery, read projections,
-pagination, error conventions and timezones with Rabbia. Resolve crew leader
+history pagination, error conventions and timezones with Rabbia. Resolve crew leader
 versus member access, active crew cardinality, rejection coverage and replacement
 policy. Decide whether arrival is recorded independently, what repair evidence
 is mandatory, how temporary restoration works and who may close an outage.
@@ -141,7 +141,7 @@ sections below give their own readiness checks.
 | Operation | Required before production |
 | --- | --- |
 | Register | Connect the create permission, registration policy and audit storage. Verify rollback in PostgreSQL. |
-| List | Scope queries and projections, agree on filters and pagination. |
+| List | Connect scoped filtering, counting, ordering and pagination to persistence. |
 | Details | Confirm identifier format, customer field visibility and 403 versus 404 handling. |
 | Classify | Decide whether to expose a separate route and align permissions with status and assessment writes. |
 | Assessment | Approve partial update behaviour and conditional writes. |
@@ -240,8 +240,7 @@ These are internal injection contracts for the unmounted handlers. The
 frontend never supplies an authorization scope, identity or field selection.
 
 - All read handlers require a valid authenticated user ID (401 if missing or invalid)
-  and reject a supplied body or any query keys (400). No pagination defaults
-  or filters are applied.
+  and reject a supplied body (400). Detail and history reject all query keys.
 - Authorization receives the verified user context. For detail and history it also
   receives the validated reference. A grant must contain `allowed: true`,
   a non-null `scope` and a `project` function. Denied or incomplete grants
@@ -258,17 +257,71 @@ before exposing the detail endpoint.
 
 ## List outages
 
-`GET /api/outages` loads reports visible to the caller. No body.
-The implemented `listOutagesController` calls `authorizeList(user)`, then
-`readList(scope)` and `project(records)` to produce the response array.
-Filters, pagination, ordering and
-their validation require approval. An empty result is a successful list.
-Shared errors apply. Requires readable outage records and visibility rules.
-Example 200
+`GET /api/outages` accepts no body. The controller validates the following
+query parameters. The production route and TypeORM listing adapter are pending.
+
+| Parameter | Accepted values |
+| --- | --- |
+| page | Positive decimal integer, default 1 |
+| limit | Positive decimal integer, default 20, maximum 100 |
+| search | Trimmed, case-insensitive literal substring of outage_reference only. Empty means no search |
+| outage_type | planned, unplanned |
+| priority | low, medium, high, critical |
+| severity | minor, moderate, major, critical |
+| current_status | New, Reported, Under Review, Classified, Awaiting Crew, Crew Assigned, Response In Progress, Repair In Progress, Pending Restoration Approval, Restored, Closed, Cancelled |
+
+Combine filters with AND. Enum spelling and case must match. Example request
+
+```http
+GET /api/outages?page=1&limit=20&search=33463F&outage_type=unplanned&priority=high&severity=major&current_status=Under%20Review
+```
+
+Example HTTP 200 with top-level Service Areas pagination metadata
 
 ```json
-{"success":true,"message":"Outages retrieved.","data":[]}
+{
+  "success": true,
+  "message": "Outages retrieved.",
+  "data": [{
+    "outage_id": "9223372036854775807",
+    "outage_reference": "33463f11-8ee0-41d2-95ca-8dc17c7e81b2",
+    "outage_type": "unplanned",
+    "priority": "high",
+    "severity": "major",
+    "current_status": "Under Review",
+    "created_at": "2026-12-01T12:00:00.000Z"
+  }],
+  "meta": { "page": 1, "limit": 20, "total": 1, "totalPages": 1 }
+}
 ```
+
+Invalid queries return 400 with `{"success":false,"message":"Invalid outage list query.","data":null}`.
+Use each key once. Arrays, nested values, unknown keys (including actor and
+sort keys), invalid enums, signs, leading zeros, fractions, unsafe integers
+and unsafe offsets are rejected. Missing identity returns 401. Denied or
+incomplete grants return 403 before persistence.
+
+1. Require authentication and the `outages.read` gate when wiring the route.
+   `authorizeList(req.user)` must supply an allowed grant, scope and projection.
+2. `readList(scope, options)` receives numeric page, limit and offset
+   (`(page - 1) * limit`), trimmed search and only the supplied enum filters.
+   Apply record access **before** filters, counting and pagination. Return
+   `{ records, total }` from the same authorized, filtered set. Count all
+   matches before paging. Order by `created_at DESC, outage_id DESC` for
+   newest first with deterministic ties. No client sorting.
+3. `grant.project(records)` must preserve the authorized page size and order.
+   Supply decimal-string BIGINT IDs and valid Date objects or UTC timestamps
+   ending in Z. The controller exposes only the seven fields above, formats
+   UTC timestamps, and calculates totalPages as the ceiling of total / limit.
+   Zero matches means an empty array and zero pages. Past the last page the
+   array is empty and the original total is retained. Inconsistent counts,
+   page sizes or invalid projected fields go to error middleware.
+
+Isolated mocks verify forwarding and response handling. Database access scope,
+search, counts and ordering still require implementation and integration tests.
+Future additions include affected service area and assigned crew summaries,
+description and service area search, service area and reporting date filters,
+version fields and record-specific allowed actions.
 
 ## Get outage details
 
@@ -280,7 +333,7 @@ Invalid references return 400 before `authorizeDetail(user, outageId)`.
 After authorization, `readDetail(outageId, scope)` returning null or
 undefined yields 404. If `project(record)` withholds the result by returning
 null or undefined, the controller returns 403 with no record data.
-Requires an outage lookup. Registration returns a decimal-string outage_id. Confirm list identifiers before wiring detail links. Customer data visibility is pending.
+Requires an outage lookup. Registration returns a decimal-string outage_id. Listing also returns outage_id as a decimal string. Customer data visibility is pending.
 Example 200
 
 ```json
