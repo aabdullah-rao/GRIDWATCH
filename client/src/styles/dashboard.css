@@ -48,22 +48,6 @@
   font-weight: 500;
 }
 
-.hero a {
-  display: inline-flex;
-  align-items: center;
-  gap: .7rem;
-  background: var(--action);
-  border: 1px solid var(--brand);
-  color: white;
-  border-radius: var(--radius-pill);
-  padding: .6rem 1.5rem;
-  font-weight: 600;
-  min-height: var(--target-size);
-  text-decoration: none;
-  box-shadow: var(--shadow);
-}
-
-.hero a:hover { text-decoration: underline; }
 .dashboard__cards, .dashboard__panels {
   display: grid;
   gap: var(--gap);

@@ -1,0 +1,142 @@
+.login {
+  display: grid;
+  grid-template-columns: 55% 45%;
+  min-height: 100dvh;
+  overflow-wrap: anywhere;
+}
+
+.login__intro {
+  position: relative;
+  isolation: isolate;
+  background: var(--hero-base);
+  border-right: 1px solid var(--border);
+  padding: clamp(2rem, 5vh, 4rem) 5vw min(45vh, 35vw);
+}
+
+.login__intro::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: auto 0 0;
+  height: min(57%, 50vw, calc(min(45vh, 35vw) + 3rem));
+  background: var(--art) right bottom / cover no-repeat;
+  mask-image: linear-gradient(transparent, currentColor 24%);
+}
+
+.login .brand { font-size: 1.8rem; gap: var(--space-1); }
+.login .brand .icon { width: 1.6em; height: 1.6em; }
+.login p { margin: 0; line-height: var(--leading-body); }
+.login__copy { margin-top: clamp(3rem, 11vh, 9rem); }
+.login__copy .eyebrow { color: var(--brand-text); }
+.login__copy h2 {
+  margin: 1rem 0 1.25rem;
+  font-size: clamp(2rem, 4.45vw, 5rem);
+  line-height: 1.06;
+  letter-spacing: -.05em;
+}
+
+.login__copy h2 span { display: block; color: var(--wordmark); }
+.login__copy p:last-child {
+  max-width: 42ch;
+  font-size: clamp(1rem, 1.35vw, 1.3rem);
+  color: var(--text-secondary);
+}
+
+.login > .theme-toggle {
+  grid-area: 1 / 2;
+  place-self: start end;
+  z-index: 1;
+  margin: var(--gutter);
+}
+
+.login-form {
+  grid-area: 1 / 2;
+  place-self: center;
+  width: min(26rem, 78%);
+  padding: 6.5rem 0;
+  color: var(--text-secondary);
+}
+
+.login-form h1 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-hero);
+  color: var(--text);
+  letter-spacing: -.045em;
+  line-height: 1.15;
+}
+
+.login-form label {
+  display: block;
+  margin: 1.5rem 0 var(--space-2);
+  font-weight: 600;
+  font-size: var(--text-small);
+  color: var(--text);
+}
+
+.login-form label:first-of-type { margin-top: 2.25rem; }
+.login-field { position: relative; display: flex; align-items: center; }
+.login-field > .icon { position: absolute; left: 1rem; pointer-events: none; }
+
+.login-field input {
+  width: 100%;
+  min-width: 0;
+  height: 3.5rem;
+  padding: 0 1rem 0 3rem;
+  border-radius: .85rem;
+  border: 1px solid var(--control-border);
+  color: var(--text);
+  background: var(--surface);
+}
+
+.login-field input::placeholder { color: var(--text-secondary); opacity: 1; }
+.login-field #password { padding-right: 3.25rem; }
+/* Edge supplies a second reveal control by default. */
+.login-field input::-ms-reveal { display: none; }
+.login-field button {
+  position: absolute;
+  right: .4rem;
+  display: grid;
+  place-items: center;
+  width: var(--target-size);
+  height: var(--target-size);
+  background: transparent;
+  border: none;
+  border-radius: var(--radius-control);
+  color: inherit;
+  cursor: pointer;
+}
+
+.login-field button:hover { color: var(--brand-text); }
+.login-field [aria-invalid="true"] { border-color: var(--outages); }
+.login-form [role="alert"] { margin-top: .5rem; color: var(--outages); font-size: var(--text-small); }
+.login-form [role="status"]:not(:empty) { margin-top: 1rem; }
+
+.login-form .primary-action {
+  justify-content: center;
+  width: 100%;
+  min-height: 3.25rem;
+  margin-top: var(--space-8);
+  cursor: pointer;
+}
+
+@media (max-width: 52rem) {
+  .login {
+    grid-template-columns: 100%;
+    grid-template-rows: auto 1fr;
+  }
+
+  .login__intro {
+    grid-area: 1 / 1;
+    padding: 1rem 5vw clamp(6rem, 21vh, 13rem);
+    border-right: none;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .login__intro::before { height: 76%; mask-image: linear-gradient(transparent, currentColor 38%); }
+  .login .brand { font-size: 1.35rem; min-height: var(--target-size); }
+  .login__copy { display: none; }
+  .login > .theme-toggle { grid-area: 1 / 1; margin: 1rem 5vw; }
+  .login-form { grid-area: 2 / 1; width: min(26rem, 88%); padding: 2rem 0; }
+  .login-form h1 { font-size: 2rem; }
+  .login-form label:first-of-type { margin-top: 1.75rem; }
+}

@@ -10,6 +10,23 @@
   height: 1.35em;
 }
 
+.primary-action {
+  display: inline-flex;
+  align-items: center;
+  gap: .7rem;
+  background: var(--action);
+  border: 1px solid var(--brand);
+  color: white;
+  border-radius: var(--radius-pill);
+  padding: .6rem 1.5rem;
+  font-weight: 600;
+  min-height: var(--target-size);
+  text-decoration: none;
+  box-shadow: var(--shadow);
+}
+
+.primary-action:hover { text-decoration: underline; }
+
 .skip-link {
   position: absolute;
   top: -10rem;
@@ -78,7 +95,7 @@
 .sidebar--mobile-open { display: block; }
 .sidebar__header { justify-content: space-between; }
 
-.sidebar__brand {
+.brand {
   display: flex;
   align-items: center;
   font-size: 1.45rem;
@@ -86,15 +103,15 @@
   letter-spacing: -.045em;
 }
 
-.sidebar__brand b, .hero strong span { color: var(--wordmark); }
-.sidebar__brand .icon {
+.brand b, .hero strong span { color: var(--wordmark); }
+.brand .icon {
   fill: var(--brand);
   stroke-width: .65;
   color: var(--brand);
   filter: var(--glow);
 }
 
-[data-theme="dark"] .sidebar__brand .icon { stroke: var(--brand-text); }
+[data-theme="dark"] .brand .icon { stroke: var(--brand-text); }
 
 .sidebar__nav { padding: 0 1rem 1.5rem; }
 .sidebar__group + .sidebar__group { margin-top: 1rem; }
@@ -174,7 +191,7 @@
   }
 
   .sidebar__header { justify-content: center; padding: 1.6rem .5rem 2rem; }
-  .sidebar__brand { flex-direction: column; font-size: 1.6rem; }
-  .sidebar__brand .icon { width: 2.1em; height: 2.1em; }
+  .sidebar .brand { flex-direction: column; font-size: 1.6rem; }
+  .sidebar .brand .icon { width: 2.1em; height: 2.1em; }
   .header__menu-toggle, .sidebar__close { display: none; }
 }
