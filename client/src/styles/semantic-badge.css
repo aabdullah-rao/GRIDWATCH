@@ -1,0 +1,25 @@
+.semantic-badge {
+  --ink: var(--badge-gray);
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+  max-width: 100%;
+  width: fit-content;
+  border-radius: var(--radius-pill);
+  padding: .3rem .65rem;
+  font-size: .81rem;
+  line-height: 1.25;
+  font-weight: 650;
+  color: var(--ink);
+  background-color: color-mix(in srgb, var(--ink) 11%, var(--surface));
+}
+
+.semantic-badge .icon { width: 1.15em; height: 1.15em; }
+.semantic-badge[data-tone="green"] { --ink: var(--badge-green); }
+.semantic-badge[data-tone="muted-green"] { --ink: var(--badge-muted-green); }
+.semantic-badge[data-tone="yellow"] { --ink: var(--badge-yellow); background-color: var(--badge-yellow-fill); }
+.semantic-badge[data-tone="orange"] { --ink: var(--badge-orange); }
+.semantic-badge[data-tone="red"] { --ink: var(--badge-red); }
+.semantic-badge[data-tone="blue"] { --ink: var(--badge-blue); }
+.semantic-badge[data-tone="purple"] { --ink: var(--badge-purple); }
+.semantic-badge[data-tone="cyan"] { --ink: var(--badge-cyan); }

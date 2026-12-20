@@ -1,3 +1,4 @@
+import Outages from '../pages/Outages.jsx';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
 import AppLayout from '../layouts/AppLayout.jsx';
 import Dashboard from '../pages/Dashboard.jsx';
@@ -12,6 +13,7 @@ export default function AppRouter() {
         <Route path="/" element={<AppLayout />}>
           <Route index element={<Navigate to="/dashboard" replace />} />
           <Route path="dashboard" element={<Dashboard />} />
+          <Route path="outages" element={<Outages />} />
           <Route path="service-areas" element={<ServiceAreas />} />
         </Route>
         <Route path="/login" element={<Login />} />
