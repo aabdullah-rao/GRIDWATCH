@@ -72,7 +72,7 @@ export const createReadList = (resolveOutageIds, dataSource = db) => async (scop
   });
 };
 
-export const createReadDetail = (resolveOutageIds, dataSource = db) => async (id, scope) => {
+export async function withAuthorizedOutage(id, scope, resolveOutageIds, dataSource, read) {
   if (!validBigIntId(id)) {
     const error = new Error('Invalid outage identifier.');
     error.status = 400;
@@ -84,9 +84,13 @@ export const createReadDetail = (resolveOutageIds, dataSource = db) => async (id
     const query = await scopedQuery(manager, scope, resolveOutageIds, id);
     if (!query) return null;
 
+    if (read) query.select(['outage.outage_id']);
     const row = await query.andWhere('outage.outage_id = :id', { id }).getOne();
     if (row === null) return null;
     if (row?.outage_id !== id) throw new TypeError('Unexpected outage identifier.');
-    return outageOverview(row);
+    return read ? read(manager) : outageOverview(row);
   });
-};
+}
+
+export const createReadDetail = (resolveOutageIds, dataSource = db) => (id, scope) =>
+  withAuthorizedOutage(id, scope, resolveOutageIds, dataSource);

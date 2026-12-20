@@ -407,10 +407,66 @@ These fields and `reported_at` are excluded pending approval. Preserve null
 for optional values if approved later. Description, customer information,
 reporter identity, metadata and version fields are excluded.
 
-Related areas, zones, assets, crews, diagnosis, repair, restoration and
-activity histories and per-record actions remain separate work. Production
-scope and field-access integration and PostgreSQL verification are pending.
-Isolated tests exercise mocked queries only.
+The seven-field overview excludes related summaries, operational histories
+and per-record actions. Production scope and field-access integration and
+PostgreSQL verification are pending.
+
+## Related summaries (isolated readers only)
+
+[Summary readers](persistence/outage-summaries.js) are internal dependencies.
+No routes or extra fields on listing or detail have been added.
+
+- `createReadResources(resolveOutageIds, authorize)` returns a reader taking
+  `(outageId, scope)`. Two joined queries read affected zones and assets.
+  `OutageAffectedZone.zone` links by zone_id to `Zone.service_area` via
+  service_area_id. `OutageAffectedAsset.asset` links by asset_id to
+  `Asset.zone` via required zone_id and then the same service area.
+  The optional feeder is unnecessary. An asset's zone does not automatically
+  become a directly affected zone. Deduplicate each array by its own ID.
+- `createReadCrews(resolveOutageIds, authorize)` takes the same dependencies
+  and returns a reader with the same arguments. One query joins
+  `CrewAssignment.crew` by crew_id. Return one entry per crew_assignment_id,
+  including repeated attempts with distinct IDs. Preserve assignment_status.
+  Active-only summaries and multiple-active-crew rules await team approval.
+
+Each reader checks the outage using the listing/detail scope in a REPEATABLE
+READ transaction. Missing or invisible outages return null. The separate
+trusted callback `authorize(manager, scope, outageId, section)` must verify
+full disclosure of the exact section, fields and associations, including
+derived area paths. This is a provisional dependency for isolated testing.
+It must return `complete: true`, matching `outageId` and `section`, and exact,
+unique decimal-string ID lists for that outage in the same snapshot.
+
+| Section | Required lists |
+| --- | --- |
+| resources | zoneIds (direct links), assetIds, areaIds (both paths) |
+| crews | assignmentIds, crewIds |
+
+Never use request data to supply grants. Deny partial visibility, unknown
+scope or missing permission. Only certify empty lists after confirming no
+links. Queries bind the outage ID and authorized IDs. Mismatches fail closed.
+Do not expose internal metadata, technician details, actors or reasons.
+
+Proposed resource example using the actual display fields
+
+```json
+{
+  "affected_service_areas": [{"service_area_id":"11","area_name":"North"}],
+  "affected_zones": [{"zone_id":"12","zone_code":"Z1","zone_name":"Hill"}],
+  "affected_assets": [{"asset_id":"14","asset_tag":"A1","asset_name":"Transformer"}]
+}
+```
+
+Proposed crew example
+
+```json
+[{"crew_assignment_id":"31","crew_id":"41","crew_code":"C1","crew_name":"Alpha","assignment_status":"Pending"}]
+```
+
+Confirm proposed aliases service_area_name and asset_code with Rabbia.
+The schema uses area_name and asset_tag. Confirm disclosure policy with
+Abdullah and verify joins, scope and snapshot consistency in PostgreSQL
+before integration. Current tests use mocked TypeORM dependencies only.
 
 ## Classify an outage
 
@@ -481,11 +537,11 @@ is required (401). The actor comes exclusively from the verified context.
 
 | Resource segment | Existing infrastructure | Outage support |
 | --- | --- | --- |
-| `zones` | Each zone references a service area via `service_area_id`. | Mock adapter tested. Production relationship pending. |
-| `assets` | Each asset references a zone via `zone_id`. | Mock adapter tested. Production relationship pending. |
-| `service-areas` | A zone identifies its parent area. | Disabled pending a decision on direct association or derivation through affected zones. |
+| `zones` | Each zone references a service area via `service_area_id`. | Summary reads mocked. Link writes pending. |
+| `assets` | Each asset references a zone via `zone_id`. | Summary reads mocked. Link writes pending. |
+| `service-areas` | A zone identifies its parent area. | Direct writes disabled. Summaries derive areas through zones and assets. |
 
-No outage relationships are defined in the inspected infrastructure schema.
+OutageAffectedZone and OutageAffectedAsset store links. There is no direct service-area link.
 The controller neither creates direct links by default nor infers which
 parent resources are affected. No production adapters are configured.
 
