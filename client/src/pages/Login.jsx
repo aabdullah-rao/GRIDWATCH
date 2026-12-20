@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import Brand from '../components/Brand.jsx';
 import Icon from '../components/Icon.jsx';
+import ThemeArtwork from '../components/ThemeArtwork.jsx';
 import ThemeToggle from '../components/ThemeToggle.jsx';
 import '../styles/login.css';
 
@@ -72,7 +73,8 @@ function LoginForm() {
 export default function Login() {
   return (
     <main className="login">
-      <div className="login__intro">
+      <div className="login__intro theme-surface">
+        <ThemeArtwork className="login__art" />
         <Brand />
         <div className="login__copy">
           <p className="eyebrow">Utility Management Platform</p>
