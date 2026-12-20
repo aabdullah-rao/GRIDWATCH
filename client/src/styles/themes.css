@@ -32,6 +32,7 @@
   --glow: none;
 
   /* Foregrounds for operational labels and icons on card surfaces. */
+  --active-status: #126436;
   --outages: #bc1534;
   --crews: #7920c3;
   --assets: #095eb9;
@@ -67,6 +68,7 @@
   --edge: 46%;
   --glow: drop-shadow(0 0 6px currentColor);
 
+  --active-status: #76e5a7;
   --outages: #ff637e;
   --crews: #ca89ff;
   --assets: #53baff;
