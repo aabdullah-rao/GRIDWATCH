@@ -12,7 +12,7 @@ function deny() {
 }
 
 // Only a trusted policy can confirm full disclosure for this outage and section.
-async function permission(manager, scope, id, section, authorize, keys) {
+export async function requireSectionAccess(manager, scope, id, section, authorize, keys) {
   if (typeof authorize !== 'function') deny();
   const grant = await authorize(manager, scope, id, section);
   if (grant?.complete !== true || grant.outageId !== id || grant.section !== section) deny();
@@ -31,7 +31,7 @@ function checkRow(row, id, allowed, key) {
 
 export const createReadResources = (resolveOutageIds, authorize, dataSource = db) => (id, scope) =>
   withAuthorizedOutage(id, scope, resolveOutageIds, dataSource, async manager => {
-    const grant = await permission(manager, scope, id, 'resources', authorize,
+    const grant = await requireSectionAccess(manager, scope, id, 'resources', authorize,
       ['zoneIds', 'assetIds', 'areaIds']);
 
     const zones = await manager.getRepository(ZoneLink).createQueryBuilder('link')
@@ -87,7 +87,7 @@ export const createReadResources = (resolveOutageIds, authorize, dataSource = db
 
 export const createReadCrews = (resolveOutageIds, authorize, dataSource = db) => (id, scope) =>
   withAuthorizedOutage(id, scope, resolveOutageIds, dataSource, async manager => {
-    const grant = await permission(manager, scope, id, 'crews', authorize, ['assignmentIds', 'crewIds']);
+    const grant = await requireSectionAccess(manager, scope, id, 'crews', authorize, ['assignmentIds', 'crewIds']);
     const rows = await manager.getRepository(Assignment).createQueryBuilder('assignment')
       .innerJoin('assignment.crew', 'crew')
       .select(['assignment.outage_id AS outage_id', 'assignment.crew_assignment_id AS crew_assignment_id',

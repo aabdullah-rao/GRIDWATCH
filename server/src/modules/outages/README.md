@@ -11,7 +11,7 @@ The [registration controller](controllers/outage.controller.js) calls
 [prepareOutageData](services/outage.service.js) and an injected save operation.
 Registration, listing, detail, classification, assessment, affected resource association,
 status update and history controllers are implemented and unit tested
-with injected dependencies. Registration, listing and detail have TypeORM adapters. Production wiring is pending.
+with injected dependencies. Registration, listing, detail and status history have TypeORM adapters. Production wiring is pending.
 [prepareStatusChange](services/outage-status.service.js) prepares history
 entries for the persistence adapter. The other nine operations are in the
 [crew](controllers/crew-assignment.controller.js) and
@@ -147,7 +147,7 @@ sections below give their own readiness checks.
 | Assessment | Approve partial update behaviour and conditional writes. |
 | Associate resources | Approve outage relationships, area derivation and uniqueness enforcement. |
 | Change status | Verify transition authorization and atomic history writes under concurrency. |
-| Read history | Approve actor visibility, reason redaction, ordering and pagination. |
+| Read history | Connect the history disclosure policy and verify PostgreSQL ordering. Actors and reasons remain private. |
 
 Integration requires verified identity, authorization, scoped persistence,
 protected routes and database-backed tests. Unit mocks cannot verify rollback,
@@ -706,32 +706,60 @@ authorization, validation and commit checks.
 
 ## Retrieve status history
 
-`GET /api/outages/:outageId/status-history` loads recorded transitions.
-The read-only `getOutageStatusHistoryController` is implemented and unit
-tested. It uses the shared authentication and identifier checks. No body or
-query parameters are accepted. No route is mounted.
+`GET /api/outages/:outageId/status-history` is read-only and unmounted.
+Use the positive decimal-string outage_id. No body, query keys or pagination.
 
-1. `authorizeHistory(user, outageId)` must grant access to this outage's
-   history with a scope and projection. Denied or incomplete grants return
-   403 before reading.
-2. `readHistory(outageId, scope)` must enforce both the reference and scope.
-   Return null for a missing outage (404) and an array for an accessible
-   outage. An empty array returns 200 with `data: []`. Reject on read failure
-   so Express handles the error.
-3. `project(entries)` must return an array containing only permitted entries
-   and fields. Redact sensitive text in reasons or omit them. The handler
-   further limits output to string or null values for `from_status`,
-   `to_status`, `reason` and `acted_at`. Actor IDs and additional fields
-   are excluded. The controller preserves projection order.
+```http
+GET /api/outages/21/status-history
+```
 
-Production needs persisted history linked to outages and actors, a scoped
-reader and trusted authorization. Approve history permissions, actor and
-reason visibility, ordering and pagination before integration. No ordering
-guarantee or page size is defined. Example 200
+Example HTTP 200
 
 ```json
-{"success":true,"message":"Status history retrieved.","data":[{"from_status":"Reported","to_status":"Under Review","reason":"Review started","acted_at":"2026-12-17T09:00:00.000Z"}]}
+{
+  "success": true,
+  "message": "Status history retrieved.",
+  "data": [
+    {"from_status": null, "to_status": "New", "acted_at": "2026-12-17T08:00:00.000Z"},
+    {"from_status": "New", "to_status": "Reported", "acted_at": "2026-12-17T08:05:00.000Z"}
+  ]
+}
 ```
+
+| OutageStatusHistory column | Use |
+| --- | --- |
+| outage_id | Foreign key to Outage.outage_id, bound to the requested ID |
+| outage_status_history_id | Internal BIGINT key for scope, validation and tie-breaking |
+| from_status, to_status | Returned unchanged, including null for the initial transition to New |
+| changed_at | Returned as acted_at in ISO 8601 UTC |
+| changed_by, change_reason | Never selected. Actor and reason disclosure lack approval |
+
+Inject [createReadHistory](persistence/outage-status-history.js) with
+`(resolveOutageIds, authorize)` to supply `readHistory(outageId, scope)`.
+The default DataSource can be replaced with a mock in tests.
+
+1. The authenticated controller requires `authorizeHistory(user, outageId)`
+   to grant access with a trusted scope and projection. Invalid ID or input
+   returns 400, missing identity 401 and denied or incomplete grants 403.
+2. Reuse the scoped outage check and REPEATABLE READ transaction. Missing
+   and out-of-scope outages both return null to the controller (404).
+3. Visibility of the outage alone is insufficient. The provisional trusted
+   callback `authorize(manager, scope, outageId, 'status-history')` must verify
+   disclosure and return complete: true, matching outageId and section,
+   and historyIds containing the exact permitted decimal-string event IDs.
+   Only certify an empty list when there are no events. Deny incomplete
+   access instead of silently returning an empty timeline.
+4. Bind both the outage ID and event IDs in the same query. Following
+   OUTAGE_CREW_DATABASE.md, order by changed_at then outage_status_history_id.
+   Ascending direction is provisional. The projection must preserve order.
+   A verified empty result returns 200 with data: []. Withholding every
+   returned event gives 403. Invalid rows, mismatched IDs and database
+   failures propagate to error middleware.
+
+Production needs approved history access rules, trusted resolver and policy
+wiring, and a protected route. Mock tests check query construction and
+responses. Verify BIGINT array binding, actual tie ordering and snapshot
+consistency against PostgreSQL before rollout.
 
 ## Initial crew assignment
 

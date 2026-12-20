@@ -83,7 +83,11 @@ export const getOutageController = ({ isValidId, authorizeDetail, readDetail }) 
   });
 
 export const getOutageStatusHistoryController = (deps) =>
-  historyController(deps, ['from_status', 'to_status', 'reason', 'acted_at'], 'Status history retrieved.');
+  historyController({
+    ...deps,
+    isValidId: async id => validBigIntId(id) && (deps.isValidId === undefined || await deps.isValidId(id)),
+    requireVisibleHistory: true,
+  }, ['from_status', 'to_status', 'acted_at'], 'Status history retrieved.');
 
 const affectedResources = new Set(['service-areas', 'zones', 'assets']);
 
