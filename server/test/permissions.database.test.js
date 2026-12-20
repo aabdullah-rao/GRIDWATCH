@@ -64,6 +64,46 @@ test('PostgreSQL permission seeding and authenticated action gates', async t => 
     assert.deepEqual(await seedPermissions(tx), { roles: 0, permissions: 0, mappings: 0 });
     assert.deepEqual(await grants(), baseline);
 
+    await t.test('upgrade 31 permissions and 62 grants without rewriting existing rows', async () => {
+      const additions = [
+        'outages.submit_report', 'outages.update_priority_severity',
+        'outages.associate_affected_resources',
+      ];
+      // Reconstruct the previous catalog in a savepoint, preserving unrelated rows.
+      await runner.startTransaction();
+      try {
+        for (const permission_key of additions) {
+          const { permission_id } = await tx.findOneByOrFail(Permission, { permission_key });
+          await tx.delete(RolePermission, { permission_id });
+          await tx.delete(Permission, { permission_id });
+        }
+
+        const snapshot = async () => runner.query(
+          'SELECT p.*, rp.role_id, rp.created_at, r.role_name FROM permissions p ' +
+          'JOIN role_permissions rp USING (permission_id) JOIN roles r USING (role_id) ' +
+          'ORDER BY p.permission_key, r.role_name'
+        );
+        const previous = await snapshot();
+        const original = previous.filter(row => expected.includes(row.role_name + ':' + row.permission_key));
+        assert.equal(new Set(original.map(row => row.permission_key)).size, 31);
+        assert.equal(original.length, 62);
+        assert.deepEqual(await seedPermissions(tx), { roles: 0, permissions: 3, mappings: 4 });
+        const upgraded = await snapshot();
+        assert.deepEqual(upgraded.filter(row => !additions.includes(row.permission_key)), previous);
+        assert.deepEqual(upgraded.filter(row => additions.includes(row.permission_key))
+          .map(row => row.role_name + ':' + row.permission_key).sort(), [
+          'Consumer-Service Agent:outages.associate_affected_resources',
+          'Consumer-Service Agent:outages.submit_report',
+          'Dispatcher:outages.associate_affected_resources',
+          'Dispatcher:outages.update_priority_severity',
+        ]);
+        assert.deepEqual(await seedPermissions(tx), { roles: 0, permissions: 0, mappings: 0 });
+        assert.deepEqual(await snapshot(), upgraded);
+      } finally {
+        await runner.rollbackTransaction();
+      }
+    });
+
     const { role_id } = await tx.findOneByOrFail(Role, { role_name: 'Administrator' });
     const mapping = async permission_key => ({
       role_id, permission_id: (await tx.findOneByOrFail(Permission, { permission_key })).permission_id,
