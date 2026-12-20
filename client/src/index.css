@@ -1,6 +1,7 @@
 
 @import './styles/tokens.css';
 @import './styles/themes.css';
+@import './styles/theme-motion.css';
 
 :root {
   font-family: var(--font-body);

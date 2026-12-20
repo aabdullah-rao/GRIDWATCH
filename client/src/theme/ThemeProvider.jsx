@@ -18,9 +18,29 @@ export default function ThemeProvider({ children }) {
 
   useLayoutEffect(() => {
     const root = document.documentElement;
+    // The pre-paint script already selected the initial theme.
+    const motion = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+    const animate = root.dataset.theme !== theme && !motion?.matches;
+    if (animate) root.toggleAttribute('data-theme-changing', true);
     root.dataset.theme = theme;
     document.querySelector('meta[name="theme-color"]').content =
       getComputedStyle(root).getPropertyValue('--page').trim();
+
+    if (!animate) return;
+    // Follow the browser's timeline even in a throttled tab. The root
+    // surface transition spans the shared colors; artwork fades independently.
+    let current = true;
+    const transitions = root.getAnimations().filter(animation =>
+      animation.transitionProperty === 'background-color' ||
+      animation.animationName === 'theme-contrast'
+    );
+    Promise.allSettled(transitions.map(animation => animation.finished)).then(() => {
+      if (current) root.removeAttribute('data-theme-changing');
+    });
+    return () => {
+      current = false;
+      root.removeAttribute('data-theme-changing');
+    };
   }, [theme]);
 
   function toggleTheme() {

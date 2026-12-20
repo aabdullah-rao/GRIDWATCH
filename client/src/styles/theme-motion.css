@@ -1,0 +1,94 @@
+/* Gradient stops can interpolate independently of the background image. */
+@property --theme-base {
+  syntax: "<color>";
+  inherits: false;
+  initial-value: transparent;
+}
+
+@property --theme-tint {
+  syntax: "<color>";
+  inherits: false;
+  initial-value: transparent;
+}
+
+@property --theme-highlight {
+  syntax: "<color>";
+  inherits: false;
+  initial-value: transparent;
+}
+
+/* For gradients with different angles or stop counts, layer the dark
+   gradient behind the content and keep the light base opaque. */
+:is(.hero a, .sidebar__link[aria-current="page"], .theme-gradient) {
+  position: relative;
+  isolation: isolate;
+  background-image: var(--gradient-light);
+}
+
+:is(.hero a, .sidebar__link[aria-current="page"], .theme-gradient)::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  background-image: var(--gradient-dark);
+  opacity: 0;
+}
+
+[data-theme="dark"] :is(.hero a, .sidebar__link[aria-current="page"], .theme-gradient)::before {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* Foreground and surface luminance cross mid-fade. Give text a temporary
+     contrasting edge, inherited from the root without moving any glyphs. */
+  :root[data-theme-changing] {
+    animation: theme-contrast var(--theme-surface-time) ease-in-out;
+  }
+
+  @keyframes theme-contrast {
+    0%, 85%, 100% { text-shadow: none; }
+    38%, 52% { text-shadow: 0 0 1px #070310, 0 1px 3px #070310; }
+  }
+
+  /* Keep the hero copy legible over the two overlapping illustrations. */
+  :root[data-theme-changing] .hero :is(h2, p) {
+    animation: hero-contrast var(--theme-surface-time) ease-in-out;
+    text-shadow: none;
+  }
+
+  @keyframes hero-contrast {
+    0%, 85%, 100% { filter: none; }
+    38%, 52% { filter: drop-shadow(0 0 1px #070310) drop-shadow(0 1px 2px #070310); }
+  }
+
+  .hero a { text-shadow: none; }
+
+  /* Opt in future custom surfaces with .theme-surface. Leave outlines,
+     dimensions and interactive transforms under component control. */
+  :root[data-theme-changing],
+  :root[data-theme-changing] :where(
+    .theme-surface, .app-layout, .sidebar, .header, .skip-link, .not-found,
+    .sidebar__heading, .sidebar__unavailable, .sidebar__brand b, .sidebar__link,
+    .hero, .hero strong, .hero strong span, .summary-card, .summary-card__empty,
+    .panel, .panel__empty, .icon, .header time span,
+    button, input, textarea, select, .theme-toggle svg, .hero a
+  ) {
+    transition:
+      background-color var(--theme-surface-time) ease-in-out,
+      color var(--theme-text-time) ease-in-out,
+      fill var(--theme-text-time) ease-in-out,
+      stroke var(--theme-text-time) ease-in-out,
+      border-color var(--theme-edge-time) ease-in-out,
+      box-shadow var(--theme-edge-time) ease-in-out,
+      filter var(--theme-edge-time) ease-in-out,
+      --theme-base var(--theme-surface-time) ease-in-out,
+      --theme-tint var(--theme-surface-time) ease-in-out,
+      --theme-highlight var(--theme-surface-time) ease-in-out;
+  }
+
+  :root[data-theme-changing] :is(.hero a, .sidebar__link[aria-current="page"], .theme-gradient)::before {
+    transition: opacity var(--theme-action-time) ease-in-out;
+  }
+}

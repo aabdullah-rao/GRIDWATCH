@@ -1,7 +1,8 @@
 .app-layout {
   min-height: 100dvh;
   overflow-wrap: anywhere;
-  background: radial-gradient(ellipse at bottom right, color-mix(in srgb, var(--brand) 9%, transparent), transparent 65%);
+  --theme-tint: color-mix(in srgb, var(--brand) 9%, transparent);
+  background: radial-gradient(ellipse at bottom right, var(--theme-tint), transparent 65%);
 }
 
 .icon {
@@ -133,7 +134,8 @@
 }
 
 .sidebar__link[aria-current="page"] {
-  background: var(--active);
+  --gradient-light: var(--active-light);
+  --gradient-dark: var(--active-dark);
   color: var(--selected-text);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--brand) 40%, transparent), var(--shadow);
 }
