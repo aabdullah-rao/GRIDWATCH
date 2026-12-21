@@ -1,3 +1,4 @@
+import { mountAssignments } from './crew-assignment.routes.js';
 import { workflow as workflowAdapters } from '../services/outage-workflow.service.js';
 import {
   updateOutageStatusController, classifyOutageController, updateOutagePrioritySeverityController,
@@ -22,6 +23,7 @@ import { createPersistOutage } from '../modules/outages/persistence/outage-regis
 import { createReadDetail, createReadList } from '../modules/outages/persistence/outage-list.js';
 
 const gates = new Map([
+  ['queue', 'outages.assign_crew'], ['withdraw', 'assignments.withdraw'],
   ['register', 'outages.create'], ['submitReport', 'outages.submit_report'],
   ['list', 'outages.read'], ['detail', 'outages.read'], ['statusHistory', 'outages.read'],
   ['classify', 'outages.classify'], ['assessment', 'outages.update_priority_severity'],
@@ -48,7 +50,10 @@ export function createOutageRouter({ visibleIds, disclosure, writeAudit, workflo
   const auditWriter = env.AUDIT_REQUIRED ? persistAudit : writeAudit;
   const router = express.Router();
   if (typeof auditWriter === 'function') {
-    if (workflow) mountWorkflow(router, dataSource, auditWriter);
+    if (workflow) {
+      mountWorkflow(router, dataSource, auditWriter);
+      mountAssignments(router, outageGuards, dataSource, auditWriter);
+    }
     const persist = createPersistOutage(authorizeRegistration, dataSource, auditWriter);
     router.post('/', ...outageGuards('register'), outageJson, createOutageController(persist));
   }

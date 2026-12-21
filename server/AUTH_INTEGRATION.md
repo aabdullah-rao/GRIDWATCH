@@ -241,8 +241,9 @@ write transaction and project safe fields. No Administrator bypass applies.
 
 The app mounts agent registration and owner history, scoped directory and detail,
 and the [outage workflow](README.md#outage-workflow-access). Dispatcher list,
-detail and actions require explicit server-side outage IDs. No assignment or
-diagnosis history is exposed. Import `createOutageRouter` and
+detail and actions require explicit server-side outage IDs. [Crew assignments](README.md#crew-assignment-management) and history require
+assignments.read plus Dispatcher area or technician membership checks.
+Diagnosis history remains unmounted. Import `createOutageRouter` and
 `outageGuards` from `src/routes/outage.routes.js` relative to server.
 Guards enforce authentication, coarse permission keys and trusted writes.
 Apply operation-specific record and workflow policies before invoking handlers.

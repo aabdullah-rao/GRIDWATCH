@@ -12,7 +12,10 @@ The [registration controller](controllers/outage.controller.js) calls
 Registration, listing, detail, classification, assessment, affected resource association,
 status update and history controllers are implemented and unit tested
 with injected dependencies. TypeORM adapters cover registration, listing, detail, resource and crew summaries,
-status history, assignment history and diagnosis history. Summaries, assignment history and diagnosis history remain unmounted.
+status history, assignment history and diagnosis history. Summaries and diagnosis history remain unmounted.
+The mounted [crew assignment routes](../../../README.md#crew-assignment-management)
+use scoped assignment history and the approved leader and coverage rules.
+That contract takes precedence over provisional controller examples below.
 [prepareStatusChange](services/outage-status.service.js) prepares history
 entries for the persistence adapter. The other nine operations are in the
 [crew](controllers/crew-assignment.controller.js) and
