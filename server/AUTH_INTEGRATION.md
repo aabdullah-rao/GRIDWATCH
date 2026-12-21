@@ -231,19 +231,32 @@ may omit headers for brevity.
 | List, detail and three histories | `{ allowed: true, scope, project }` with a callable safe projection |
 | Assessment, association, four crew writes and three diagnosis writes | `{ allowed: true, scope }` |
 | Status and classification | Literal `true` for the action and separately for applicable field assignment checks |
-| Registration | Identity only in the factory. Require `outages.submit_report` before invocation |
+| Registration | Require `outages.create` for New. Reserve `outages.submit_report` for New to Reported |
 
-Scopes must be nonempty plain objects or opaque symbols as in isolated tests.
+The shared read adapters require request-local symbol scopes. Controller checks alone also accept nonempty plain objects.
 Structural checks cannot prove that an adapter restricts rows. Phase 7.2
 relationship evidence alone grants no access. Production adapters must enforce
 permissions, record scope, membership and workflow policy, recheck under the
 write transaction and project safe fields. No Administrator bypass applies.
 
-All outage routes remain unmounted. Production authorization, persistence,
-history, concurrency controls and audit integration remain pending. Registration
-currently forwards the save result. Its eventual response must contain only
-`outage_id`, `outage_reference`, `outage_type`, `priority`, `severity` and
-`current_status` in `data`.
+All outage routes remain unmounted. Import `createOutageRouter` and
+`outageGuards` from `src/routes/outage.routes.js` relative to server.
+Guards enforce authentication, coarse permission keys and trusted writes.
+Apply operation-specific record and workflow policies before invoking handlers.
+Unknown operations fail closed.
+
+The router registers no handlers by default. An approved
+`visibleIds(manager, userId, outageId)` must return canonical IDs on the
+reader's snapshot. List and detail restrict that set further to the active
+Consumer-Service Agent's own unarchived reports. No policy is configured.
+Do not expose history or summaries without separate section disclosure checks.
+
+Registration requires `writeAudit(manager, event)` to persist the allowlisted
+action, actorId, outageId and occurredAt on the supplied transaction and
+return literal true. Failure rolls back both New and initial history.
+There is no approved audit table or default writer. The controller returns
+only `outage_id`, `outage_reference`, `outage_type`, `priority`,
+`severity` and `current_status` in `data`.
 
 Keep authorize/read/commit adapters and revision checks. These helpers do
 not produce the controllers' `{ allowed, scope, project }` grants. An adapter

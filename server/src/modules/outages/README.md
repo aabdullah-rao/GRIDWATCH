@@ -41,9 +41,9 @@ may omit headers for brevity.
 | List, detail and three histories | `{ allowed: true, scope, project }` with a callable safe projection |
 | Assessment, association, four crew writes and three diagnosis writes | `{ allowed: true, scope }` |
 | Status and classification | Literal `true` for the action and separately for applicable field assignment checks |
-| Registration | Identity only in the factory. Require `outages.submit_report` before invocation |
+| Registration | Require `outages.create` for New. Reserve `outages.submit_report` for New to Reported |
 
-Scopes must be nonempty plain objects or opaque symbols as in isolated tests.
+The shared read adapters require request-local symbol scopes. Controller checks alone also accept nonempty plain objects.
 Structural checks cannot prove that an adapter restricts rows. Phase 7.2
 relationship evidence alone grants no access. Production adapters must enforce
 permissions, record scope, membership and workflow policy, recheck under the
@@ -155,8 +155,8 @@ reading and writing.
   access. An accepted assignment on its own grants no permission.
 - Agree how to audit authenticated actor, record, action, transition, time,
   required reason and approval reference for sensitive writes. Workflow
-  history and security audit have separate purposes. No shared audit hook
-  is wired here. Recheck approval separation using the stored submitter.
+  history and security audit have separate purposes. Registration accepts a transactional audit callback.
+  Audit storage remains pending. Recheck approval separation using the stored submitter.
 
 ### Entire team — decisions before production
 
@@ -172,7 +172,7 @@ sections below give their own readiness checks.
 
 | Operation | Required before production |
 | --- | --- |
-| Register | Connect the create permission, registration policy and audit storage. Verify rollback in PostgreSQL. |
+| Register | Provide approved audit storage. The unmounted router checks outages.create and requires audit confirmation. |
 | List | Connect the approved scope resolver and verify scoped counts and pages in PostgreSQL. |
 | Details | Connect trusted record authorization and verify overview queries in PostgreSQL. |
 | Classify | Decide whether to expose a separate route and align permissions with status and assessment writes. |
@@ -252,7 +252,7 @@ DataSource. Inject `createPersistOutage(authorizeRegistration)` into the control
 Before mounting, require trusted requests, authentication and `outages.create`.
 The injected policy must check registration access in the transaction using
 `(manager, reporterId, preparedData)`. Only explicit true permits a write.
-Shared scope policy wiring and persistent audit logging remain pending.
+See the unmounted router contract in [AUTH_INTEGRATION.md](../../../AUTH_INTEGRATION.md). Persistent audit storage remains pending.
 
 One READ COMMITTED transaction saves the outage with a generated UUID and
 status New, then inserts initial history from null to New with the same reporter

@@ -7,7 +7,7 @@ const referenceConstraint = 'UQ_23289406bf949408c81525c9054';
 const maxAttempts = 3;
 
 // Supply the registration policy when wiring the protected controller.
-export const createPersistOutage = (authorizeRegistration, dataSource = db) => async (data) => {
+export const createPersistOutage = (authorizeRegistration, dataSource = db, writeAudit) => async (data) => {
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     try {
       return await dataSource.transaction('READ COMMITTED', async manager => {
@@ -33,6 +33,14 @@ export const createPersistOutage = (authorizeRegistration, dataSource = db) => a
           to_status: 'New',
           changed_by: data.reported_by,
         });
+
+        if (writeAudit !== undefined) {
+          const recorded = await writeAudit(manager, Object.freeze({
+            action: 'outages.create', actorId: data.reported_by,
+            outageId: outage.outage_id, occurredAt: new Date().toISOString(),
+          }));
+          if (recorded !== true) throw new Error('Audit write was not confirmed.');
+        }
 
         return {
           outage_id: outage.outage_id,

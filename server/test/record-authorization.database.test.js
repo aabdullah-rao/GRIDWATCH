@@ -173,8 +173,15 @@ test('record authorization uses only the caller transaction', async t => {
           requireAssignmentDiagnosis(tx, actor, { ...target, diagnosisId }, ['Accepted'], day);
         const id = await diagnosis(outage_id, crew_assignment_id);
         assert.equal((await check(id)).diagnosisId, id);
-        await deny(check(await diagnosis(second.outage_id, crew_assignment_id)), 404);
-        await deny(check(await diagnosis(outage_id, foreign.crew_assignment_id)), 404);
+        // Migration 7 prevents inconsistent parent pairs even before policy checks.
+        for (const pair of [[second.outage_id, crew_assignment_id], [outage_id, foreign.crew_assignment_id]]) {
+          await runner.startTransaction();
+          try {
+            await assert.rejects(diagnosis(...pair), { code: '23503', constraint: 'FK_fdb522dfe9b260790a9f441c4c6' });
+          } finally { await runner.rollbackTransaction(); }
+        }
+        await deny(check(await diagnosis(second.outage_id, foreign.crew_assignment_id)), 404);
+        await deny(check(await diagnosis(outage_id, differentCrew.crew_assignment_id)), 404);
         await deny(check(await diagnosis(outage_id, null)), 404);
         await deny(check('9223372036854775807'), 404);
       });
