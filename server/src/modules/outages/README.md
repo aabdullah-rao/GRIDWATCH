@@ -1,8 +1,9 @@
 # GRIDWATCH outage management API
 
-**Four of 17 operations are mounted.** Registration, listing, details and status
-history use the [agent access contract](../../../AUTH_INTEGRATION.md).
-The remaining operations and their example paths are provisional.
+For the mounted API, required If-Match header and server-only scopes, see the
+[workflow contract](../../../README.md#outage-workflow-access). The controller
+examples below describe internal capabilities. The mounted status handler permits
+only submission and start of review. Save assessments separately before classification.
 
 ## Implementation and access
 
@@ -533,7 +534,7 @@ classification handler so its permission and transaction checks run. Example 200
 ## Update priority and severity
 
 `PATCH /api/outages/:outageId/priority-severity` changes the assessment.
-Example body `{"priority":"critical","severity":"major"}`. The unmounted
+Example body `{"priority":"critical","severity":"major"}`. The
 `updateOutagePrioritySeverityController` provisionally requires both fields.
 Partial and empty requests return 400 pending team approval. Registration
 and assessment share `validatePrioritySeverity` and the value sets above.
@@ -561,19 +562,19 @@ contract before mounting. Example 200
 ## Associate affected service areas, zones and assets
 
 `POST /api/outages/:outageId/affected/:resource/:resourceId` requests one
-association. The unmounted `associateAffectedResourceController` accepts
+association. The `associateAffectedResourceController` accepts
 path parameters and `{}`. Other bodies or query parameters return 400. Authentication
 is required (401). The actor comes exclusively from the verified context.
 
 | Resource segment | Existing infrastructure | Outage support |
 | --- | --- | --- |
-| `zones` | Each zone references a service area via `service_area_id`. | Summary reads mocked. Link writes pending. |
-| `assets` | Each asset references a zone via `zone_id`. | Summary reads mocked. Link writes pending. |
+| `zones` | Each zone references a service area via `service_area_id`. | Scoped link writes enabled. |
+| `assets` | Each asset references a zone via `zone_id`. | Scoped link writes enabled. |
 | `service-areas` | A zone identifies its parent area. | Direct writes disabled. Summaries derive areas through zones and assets. |
 
 OutageAffectedZone and OutageAffectedAsset store links. There is no direct service-area link.
 The controller neither creates direct links by default nor infers which
-parent resources are affected. No production adapters are configured.
+parent resources are affected. Only zone and asset links are enabled.
 
 ### Association dependencies
 
@@ -610,7 +611,7 @@ Example 200
 
 `PATCH /api/outages/:outageId/status` requests a transition. Proposed
 body `{"to_status":"Under Review","reason":"Review started"}`.
-The unmounted `updateOutageStatusController` accepts only `to_status` and
+The `updateOutageStatusController` accepts only `to_status` and
 `reason` as inputs to the change. Client claims about the actor, current
 status, timestamp and concurrency token are ignored. Example 200 after commit
 

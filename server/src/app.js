@@ -29,7 +29,7 @@ app.use(cors({
   origin: (origin, done) => done(null, origin === env.FRONTEND_URL),
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
-  allowedHeaders: ['Content-Type', 'Authorization', 'X-GridWatch-Request'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'X-GridWatch-Request', 'If-Match'],
 }));
 
 // Omit URLs, headers and bodies from request logs.
@@ -41,6 +41,7 @@ app.use('/api/crews', crewRoutes);
 app.use('/api', infrastructureLookups);
 app.use('/api/assets', assetRoutes);
 app.use('/api/outages', createOutageRouter({
+  workflow: true,
   visibleIds: reportedOutages,
   disclosure: { 'status-history': reportedStatusHistory },
   writeAudit,

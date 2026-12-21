@@ -7,6 +7,7 @@ if (process.env.AUDIT_REQUIRED !== undefined && !['true', 'false'].includes(proc
 }
 
 const env = {
+  OUTAGE_SCOPES: process.env.OUTAGE_SCOPES,
   AUDIT_REQUIRED: process.env.AUDIT_REQUIRED === 'true',
   NODE_ENV: process.env.NODE_ENV || 'development',
   PORT: Number(process.env.PORT) || 5000,

@@ -1,3 +1,5 @@
+import { outageScopes, parseScopes } from '../src/config/outage-scopes.js';
+import { seedInfrastructure } from '../src/database/seeds/infrastructure.seed.js';
 import assert from 'node:assert/strict';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
@@ -114,8 +116,85 @@ async function exercise(t, api) {
       await db.query('ALTER TABLE unavailable_logs RENAME TO audit_logs');
     }
   });
+  await t.test('explicit scopes, owner submission, review, assessment, links and classification', async () => {
+    await seedInfrastructure(db.manager);
+    const fresh = (await call('POST', '', body)).data;
+    const id = fresh.outage_id;
+    const route = '/' + id;
+    const { zone_id, service_area_id } = await db.manager.findOneByOrFail('Zone', { zone_code: 'N1' });
+    const other = await db.manager.findOneByOrFail('Zone', { zone_code: 'S1' });
+    const { asset_id } = await db.manager.findOneByOrFail('Asset', { zone_id });
+    const change = (actor, suffix, payload, version, headers = {}) => call(
+      ['/status', '/priority-severity'].includes(suffix) ? 'PATCH' : 'POST',
+      route + suffix, payload, actor, { 'If-Match': '"' + version + '"', ...headers });
+    const submit = { to_status: 'Reported' };
+    const review = { to_status: 'Under Review' };
+    const assessment = { priority: 'critical', severity: 'critical' };
+    const zone = '/affected/zones/' + zone_id;
+    assert.throws(() => parseScopes('[{"user_id":"*","areas":[],"outages":[]}]'));
+    assert.equal((await change(dispatcher, '/classification', {}, 1)).status, 403);
+    assert.equal((await change(agent, zone, {}, 1)).status, 403);
+    assert.equal((await change(peer, '/status', submit, 1)).status, 404);
+    assert.equal((await change(agent, '/status', submit, 1, { Origin: 'https://bad.invalid' })).status, 403);
+    assert.equal((await change(agent, '/status', submit, 1, { 'If-Match': '*' })).status, 400);
+    assert.equal((await change(agent, '/status', review, 1)).status, 403);
+    const entries = parseScopes(JSON.stringify([
+      { user_id: dispatcher.user_id, outages: [id], areas: [service_area_id] },
+      { user_id: agent.user_id, outages: [], areas: [service_area_id] },
+    ]));
+    for (const [key, value] of entries) outageScopes.set(key, value);
+    try {
+      assert.equal((await call('GET', '', undefined, dispatcher)).meta.total, 1);
+      assert.equal((await call('GET', route, undefined, dispatcher)).status, 200);
+      assert.equal((await call('GET', route + '/status-history', undefined, dispatcher)).status, 403);
+      assert.equal((await change(dispatcher, '/classification', {}, 1)).status, 409);
+      assert.equal((await change(agent, '/affected/zones/' + other.zone_id, {}, 1)).status, 404);
+      assert.equal((await change(agent, '/affected/service-areas/1', {}, 1)).status, 400);
+      const options = (await call('GET', route + '/workflow')).data;
+      assert.ok(options.choices.zones.some(z => z.id === zone_id));
+      assert.ok(!options.choices.zones.some(z => z.id === other.zone_id));
+      assert.equal((await change(agent, zone, {}, 1)).status, 200);
+      assert.equal((await change(agent, zone, {}, 2)).status, 409);
+      const { role_id } = await db.manager.findOneByOrFail('User', { user_id: agent.user_id });
+      const { permission_id } = await db.manager.findOneByOrFail('Permission', { permission_key: 'outages.submit_report' });
+      await db.manager.delete('RolePermission', { role_id, permission_id });
+      try {
+        assert.equal((await change(agent, '/status', submit, 2)).status, 403);
+      } finally {
+        await db.manager.insert('RolePermission', { role_id, permission_id });
+      }
+      const both = await Promise.all([1, 2].map(() => change(agent, '/status', submit, 2)));
+      assert.deepEqual(both.map(r => r.status).sort(), [200, 409]);
+      assert.equal((await change(dispatcher, '/priority-severity', assessment, 3)).status, 409);
+      assert.equal((await change(dispatcher, '/status', review, 3)).status, 200);
+      assert.equal((await change(dispatcher, '/priority-severity', {}, 4)).status, 400);
+      assert.equal((await change(dispatcher, '/priority-severity', assessment, 4)).status, 200);
+      assert.equal((await change(dispatcher, '/classification', {}, 4)).status, 409);
+      assert.equal((await change(dispatcher, '/classification', assessment, 5)).status, 400);
+      assert.equal((await change(dispatcher, '/affected/assets/' + asset_id, {}, 5)).status, 200);
+      await db.query('ALTER TABLE audit_logs RENAME TO unavailable_logs');
+      try {
+        assert.equal((await change(dispatcher, '/classification', {}, 6)).status, 500);
+        assert.equal(await db.manager.countBy('OutageStatusHistory', { outage_id: id }), 3);
+      } finally {
+        await db.query('ALTER TABLE unavailable_logs RENAME TO audit_logs');
+      }
+      assert.equal((await change(dispatcher, '/classification', {}, 6)).status, 200);
+      assert.equal((await change(dispatcher, '/priority-severity', assessment, 7)).status, 409);
+      const final = (await call('GET', route)).data;
+      assert.equal(final.current_status, 'Classified');
+      assert.equal(final.priority, 'critical');
+      const logs = await db.query("SELECT action FROM audit_logs WHERE target_id=$1 ORDER BY audit_id", [id]);
+      assert.deepEqual(logs.map(row => row.action), ['outages.create', 'outages.associate_zone',
+        'outages.submit_report', 'outages.start_review', 'outages.update_priority_severity',
+        'outages.associate_asset', 'outages.classify']);
+    } finally {
+      outageScopes.clear();
+    }
+  });
   if (process.env.PLAYWRIGHT_MODULE) {
     const { exerciseBrowser } = await import('./e2e/outages.browser.mjs');
-    await t.test('outage browser workflow', () => exerciseBrowser(api, env, agent, dispatcher));
+    const area = await db.manager.findOneByOrFail('Zone', { zone_code: 'N1' });
+    await t.test('outage browser workflow', () => exerciseBrowser(api, env, agent, dispatcher, area.service_area_id));
   }
 }

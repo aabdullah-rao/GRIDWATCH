@@ -3,11 +3,13 @@ import { isValidId } from '../utils/id.js';
 // Only IDs and a known action cross this boundary. PostgreSQL supplies the timestamp.
 export async function writeAudit(manager, event) {
   const actions = new Set(['outages.create', 'users.create', 'users.update', 'users.assign_role',
+    'outages.submit_report', 'outages.start_review', 'outages.classify',
+    'outages.update_priority_severity', 'outages.associate_zone', 'outages.associate_asset',
     'assets.create', 'assets.update', 'assets.archive']);
   if (!actions.has(event?.action)) {
     throw new TypeError('Invalid transactional audit event.');
   }
-  const target = event.action === 'outages.create' ? event.outageId
+  const target = event.action.startsWith('outages.') ? event.outageId
     : event.action.startsWith('assets.') ? event.assetId : event.userId;
   if (!manager?.queryRunner?.isTransactionActive || !isValidId(event?.actorId) || !isValidId(target)) {
     throw new TypeError('Invalid transactional audit event.');

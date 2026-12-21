@@ -1,3 +1,4 @@
+import { outageScopes } from '../config/outage-scopes.js';
 import { Any, IsNull } from 'typeorm';
 import { hasRoleGrant } from './transaction-permission.service.js';
 import Outage from '../database/entities/outage.entity.js';
@@ -72,4 +73,27 @@ export async function reportedStatusHistory(manager, { outageId, section }) {
     select: { outage_status_history_id: true }, where: { outage_id: outageId },
   });
   return { complete: true, outageId, section, historyIds: events.map(row => row.outage_status_history_id) };
+}
+
+export function directoryAccess(actor, visibleIds, id) {
+  if (actor.role.role_name !== 'Dispatcher') return ownerOverview(actor, visibleIds, id);
+  const ids = outageScopes.get(actor.user_id)?.outages;
+  if (!ids?.length || !actor.permissions.includes('outages.read')) {
+    throw Object.assign(new Error('Access denied.'), { status: 403 });
+  }
+  const scope = Symbol('assigned overview');
+  const grant = { allowed: true, scope, project: id ? outageOverview : rows => rows.map(outageOverview) };
+  return {
+    authorizeList: user => !id && user === actor ? grant : null,
+    authorizeDetail: (user, target) => user === actor && target === id ? grant : null,
+    async resolveOutageIds(manager, token) {
+      if (token !== scope || !await hasRoleGrant(manager, actor.user_id, 'outages.read', 'Dispatcher')) return null;
+      if (id && !ids.includes(id)) return [];
+      const rows = await manager.find(Outage, {
+        select: { outage_id: true },
+        where: { outage_id: id || Any(ids), archived_at: IsNull() },
+      });
+      return rows.map(row => row.outage_id);
+    },
+  };
 }
