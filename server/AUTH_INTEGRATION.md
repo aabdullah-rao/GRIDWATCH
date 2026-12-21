@@ -317,8 +317,9 @@ and use only its manager for every check, write and history event.
 
 Geographic access, cross-area exceptions, designated supervisor eligibility,
 leadership requirements per operation, status transitions and persistent audit
-remain pending. Deny operations without established scope. Do not infer user
-authority from a crew's home area or the existence of a diagnosis.
+for workflow actions other than registration remain pending. Deny operations
+without established scope. Do not infer user authority from a crew's home area
+or the existence of a diagnosis.
 
 
 ## Branch handoff

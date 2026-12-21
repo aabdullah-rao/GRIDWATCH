@@ -601,11 +601,25 @@ or archived users and 409 for stale edits, locked status changes or duplicates.
 Existing sessions recheck the account on each request. Deactivation does
 not permanently revoke a copied token if the account is reactivated before expiry.
 
-Creation retains its existing audit behavior. Changes emit only action, actor ID,
-target ID and timestamp after commit. A trusted startup integration may supply
-`app.locals.employeeAudit(manager, event)` for users.update and users.assign_role.
-It must persist on that transaction and return true. A failure rolls back all
-changes. With AUDIT_REQUIRED=true, an absent update writer returns 503.
-The audit schema is activated by migration
-`1797897600000-CreateAuditLogs.js`. Persistent audit writers are used for
-employee creation and updates and outage registration when `AUDIT_REQUIRED=true`.
+With `AUDIT_REQUIRED=false`, employee changes retain their operational event
+logging. With `AUDIT_REQUIRED=true`, employee create/update/role-change and
+outage registration events are written to `audit_logs` on the same transaction
+as the business change; an audit failure rolls back that change. Apply the
+`1797897600000-CreateAuditLogs.js` migration before enabling this setting.
+
+## Field crew directory
+
+The read-only crew directory is available to authenticated users with
+`crews.read`. It has no create or edit endpoints.
+
+| Endpoint | Result |
+| --- | --- |
+| GET /api/crews | Paginated crews, current leaders, `meta` and summary metrics |
+| GET /api/crews/:id | Crew details and current membership periods |
+
+The list accepts `search` (literal, case-insensitive crew code/name), `status`
+(`active` or `inactive`), `home_service_area_id`, `page` (default 1) and `limit`
+(default 20, maximum 100). Responses include only crew fields and operational
+roster details; archived users and personal account data are excluded. The
+current role grants authorize directory-wide reads. User-to-service-area scope
+is not modeled yet, so the endpoint does not claim per-user geographic filtering.

@@ -31,7 +31,8 @@ function CrewRow({ crew, onView }) {
   );
 }
 
-export default function CrewTable({ crews, onView }) {
+export default function CrewTable({ crews, page, total, totalPages, loading, error, onPage, onView }) {
+  const notice = error ? 'Could not load crews' : loading ? 'Loading field crews' : 'No matching crews';
   return (
     <>
       <table aria-label="Crew directory">
@@ -39,18 +40,24 @@ export default function CrewTable({ crews, onView }) {
         <tbody>
           {crews?.length ? crews.map(crew => <CrewRow key={crew.crew_id} crew={crew} onView={onView} />) :
             <tr><td colSpan={columns.length}>
-              <div className="crew-notice" role="status">
+              <div className="crew-notice" role={error ? 'alert' : 'status'}>
                 <Icon name="Field Crews" />
-                <strong>{crews ? 'No matching crews' : 'Crew integration pending'}</strong>
-                {!crews && <p id="crew-pending">Crew records, search results and home service area options will appear once the backend is connected.</p>}
+                <strong>{notice}</strong>
+                {error && <p>{error}</p>}
+                {loading && <p>Retrieving crew records...</p>}
               </div>
             </td></tr>}
         </tbody>
       </table>
       <nav aria-label="Crew pages">
-        <span>Record count unavailable</span>
-        <button type="button" disabled><Icon name="previous" />Previous</button>
-        <button type="button" disabled>Next<Icon name="next" /></button>
+        <span>{total == null ? 'Record count unavailable' : total + (total === 1 ? ' crew' : ' crews')}</span>
+        <button type="button" disabled={!total || page <= 1} onClick={() => onPage(page - 1)}>
+          <Icon name="previous" />Previous
+        </button>
+        {total != null && <span aria-current="page">{page}</span>}
+        <button type="button" disabled={!total || page >= totalPages} onClick={() => onPage(page + 1)}>
+          Next<Icon name="next" />
+        </button>
       </nav>
     </>
   );
