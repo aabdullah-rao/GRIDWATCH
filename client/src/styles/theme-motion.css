@@ -80,6 +80,14 @@
     .panel, .panel__empty, .icon, .header time span,
     .login__copy p, .login__copy h2 span, .login-form, .login-form h1,
     .login-form label, .login-form [role="alert"],
+    .assets, .asset-dialog, .asset-panel, .asset-title > .icon, .asset-notice > .icon,
+    .asset-panel :is(thead, tr, td, th, small, p, h3, dl div, label span),
+    .asset-dialog :is(footer, [role="tablist"]),
+    .outage-results :is(thead, tr, td, p), .outage-dialog :is(footer, .outage-title, [role="tablist"], [role="alert"], label span),
+    .areas, .areas p, .areas__panel, .areas__pagination,
+    .areas__table :is(thead, tr, th, td), .area-status,
+    .area-dialog, .area-dialog__header, .area-form__footer,
+    .area-form small, .area-form label span, .area-form [role="alert"], .area-form [role="status"],
     button, input, textarea, select, .theme-toggle svg, .primary-action
   ) {
     transition:
@@ -95,6 +103,7 @@
       --theme-highlight var(--theme-surface-time) ease-in-out;
   }
 
+  :root[data-theme-changing] .areas__table [data-label]::before,
   :root[data-theme-changing] input::placeholder {
     transition: color var(--theme-text-time) ease-in-out;
   }

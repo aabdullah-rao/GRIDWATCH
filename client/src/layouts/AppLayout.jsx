@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Outlet } from 'react-router';
+import { Outlet, useMatch } from 'react-router';
 import Header from '../components/Header.jsx';
 import Sidebar from '../components/Sidebar.jsx';
 
@@ -15,6 +15,9 @@ function restoreHiddenFocus(element, toggle) {
 
 export default function AppLayout() {
   const [isMobileOpen, setMobileOpen] = useState(false);
+  const assets = useMatch('/assets');
+  const outages = useMatch('/outages');
+  const serviceAreas = useMatch('/service-areas');
   const menuButton = useRef(null);
 
   useEffect(() => {
@@ -45,6 +48,7 @@ export default function AppLayout() {
     >
       <a className="skip-link" href="#main">Skip to content</a>
       <Header
+        title={assets ? 'Assets Management' : outages ? 'Outages' : serviceAreas ? 'Service Areas' : 'Dashboard'}
         menuButtonRef={menuButton}
         isMobileOpen={isMobileOpen}
         onMenuToggle={() => setMobileOpen((open) => !open)}
