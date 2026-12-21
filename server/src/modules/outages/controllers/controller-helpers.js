@@ -1,15 +1,20 @@
-// Provisional contract pending Abdullah's middleware. It must verify the
-// caller and populate req.user.id before any outage handler runs.
+import { isValidId } from '../../../utils/id.js';
+
 export const getUserId = (req) => {
-  const id = req.user?.id;
-  return id == null || String(id).trim() === '' ? null : id;
+  const id = req.user?.user_id;
+  return isValidId(id) ? id : null;
 };
+
+// Express JSON parsing can normalize a zero-byte POST to {}.
+export const hasEmptyJsonBody = ({ body, headers }) =>
+  headers?.['content-length'] !== '0' && body != null && typeof body === 'object' &&
+  Object.getPrototypeOf(body) === Object.prototype && Object.keys(body).length === 0;
 
 export const reject = (res, status, message) =>
   res.status(status).json({ success: false, message, data: null });
 
-export const validOutageId = async (id, isValidId) =>
-  typeof id === 'string' && id.trim() !== '' && (await isValidId(id)) === true;
+export const validOutageId = async (id, validate) =>
+  isValidId(id) && (await validate(id)) === true;
 
 export { validOutageId as validPathId };
 
@@ -27,9 +32,19 @@ export const readController = (handle) => async (req, res, next) => {
   }
 };
 
-// Each grant supplies a mandatory read scope and a safe response projection.
-export const hasAccess = (grant) =>
-  grant?.allowed === true && grant.scope != null && typeof grant.project === 'function';
+// The adapter owns scope semantics. Reject absent or structurally empty scopes.
+const record = value => value != null && typeof value === 'object' &&
+  Object.getPrototypeOf(value) === Object.prototype;
+
+export const hasWriteAccess = grant => {
+  if (!record(grant) || !Object.hasOwn(grant, 'allowed') || grant.allowed !== true ||
+      !Object.hasOwn(grant, 'scope')) return false;
+  const { scope } = grant;
+  return typeof scope === 'symbol' || (record(scope) && Object.keys(scope).length > 0);
+};
+
+export const hasAccess = grant =>
+  hasWriteAccess(grant) && Object.hasOwn(grant, 'project') && typeof grant.project === 'function';
 
 export const historyController = ({ isValidId, authorizeHistory, readHistory }, fields, message) =>
   readController(async (req, res) => {
@@ -57,6 +72,7 @@ const historyEntry = (entry, fields) => {
   const result = {};
   for (const key of fields) {
     const value = entry[key];
+    if (key.endsWith('Id') && value !== null && !isValidId(value)) continue;
     if (value === null || typeof value === 'string') result[key] = value;
   }
   return result;

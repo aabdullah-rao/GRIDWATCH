@@ -2,7 +2,7 @@ import { prepareOutageData } from '../services/outage.service.js';
 import { prepareStatusChange } from '../services/outage-status.service.js';
 import { validatePrioritySeverity } from '../validators/outage.validator.js';
 import {
-  getUserId, reject, validOutageId, validPathId, readController, hasAccess, historyController,
+  getUserId, reject, hasWriteAccess, hasEmptyJsonBody, validOutageId, validPathId, readController, hasAccess, historyController,
 } from './controller-helpers.js';
 
 // persistOutage receives prepared fields and resolves to the saved outage.
@@ -73,8 +73,8 @@ export const associateAffectedResourceController = ({
     const actor = getUserId(req);
     if (actor === null) return reject(res, 401, 'Authentication required.');
     const { outageId, resource, resourceId } = req.params ?? {};
-    if (req.body != null || Object.keys(req.query ?? {}).length) {
-      return reject(res, 400, 'No body or query parameters expected.');
+    if (!hasEmptyJsonBody(req) || Object.keys(req.query ?? {}).length) {
+      return reject(res, 400, 'Expected an empty JSON object and no query parameters.');
     }
     if (!(await validOutageId(outageId, isValidId))) {
       return reject(res, 400, 'Invalid outage identifier.');
@@ -84,14 +84,13 @@ export const associateAffectedResourceController = ({
     }
     const adapter = associations?.get(resource);
     if (!adapter) return reject(res, 400, 'Association unavailable for this resource.');
-    if (typeof resourceId !== 'string' || !resourceId.trim() ||
-        (await adapter.isValidId(resourceId)) !== true) {
+    if (!(await validPathId(resourceId, id => adapter.isValidId(id)))) {
       return reject(res, 400, 'Invalid resource identifier.');
     }
 
     const target = { outageId, resource, resourceId };
     const grant = await authorizeAssociation(req.user, target);
-    if (grant?.allowed !== true || grant.scope == null) {
+    if (!hasWriteAccess(grant)) {
       return reject(res, 403, 'Access denied.');
     }
     const snapshot = await adapter.read(target, grant.scope);
@@ -135,7 +134,7 @@ export const updateOutagePrioritySeverityController = ({
     if (errors.length) return reject(res, 400, errors.join(' '));
 
     const grant = await authorizeAssessment(req.user, id, change);
-    if (grant?.allowed !== true || grant.scope == null) {
+    if (!hasWriteAccess(grant)) {
       return reject(res, 403, 'Access denied.');
     }
     const snapshot = await readAssessment(id, grant.scope);

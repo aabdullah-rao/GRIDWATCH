@@ -208,8 +208,43 @@ reader still needs a scoped query and a field projection.
 
 ### Hadia integration and transaction boundaries
 
-At hadia-outages commit `6d37adf`, controller-helpers.js still reads
-`req.user.id`. Align it with `req.user.user_id` before enabling controllers.
+### Phase 7.3 controller contract
+
+All 17 handlers require the actor from `authenticate` at `req.user.user_id`.
+Missing or invalid identity returns 401. There is no legacy `id` fallback.
+Use canonical decimal strings from `"1"` through `"9223372036854775807"`
+for internal user, outage, assignment, crew, diagnosis, root-cause category
+and affected resource IDs. Reject numbers, signs, whitespace and leading zeros.
+The proposed paths use internal IDs. Keep the public UUID `outage_reference`
+separate. Confirm this convention and the following two POST bodies with the team.
+
+- `/api/outages/:outageId/affected/:resource/:resourceId`
+- `/api/outages/:outageId/crew-assignments/:assignmentId/accept`
+
+Send exactly `{}` with no query parameters. Use the session cookie, exact
+`Origin` matching `FRONTEND_URL`, `Content-Type: application/json` and
+`X-GridWatch-Request: 1`. Apply `trustedRequest` on writes. Examples elsewhere
+may omit headers for brevity.
+
+| Operation | Required authorization result |
+| --- | --- |
+| List, detail and three histories | `{ allowed: true, scope, project }` with a callable safe projection |
+| Assessment, association, four crew writes and three diagnosis writes | `{ allowed: true, scope }` |
+| Status and classification | Literal `true` for the action and separately for applicable field assignment checks |
+| Registration | Identity only in the factory. Require `outages.submit_report` before invocation |
+
+Scopes must be nonempty plain objects or opaque symbols as in isolated tests.
+Structural checks cannot prove that an adapter restricts rows. Phase 7.2
+relationship evidence alone grants no access. Production adapters must enforce
+permissions, record scope, membership and workflow policy, recheck under the
+write transaction and project safe fields. No Administrator bypass applies.
+
+All outage routes remain unmounted. Production authorization, persistence,
+history, concurrency controls and audit integration remain pending. Registration
+currently forwards the save result. Its eventual response must contain only
+`outage_id`, `outage_reference`, `outage_type`, `priority`, `severity` and
+`current_status` in `data`.
+
 Keep authorize/read/commit adapters and revision checks. These helpers do
 not produce the controllers' `{ allowed, scope, project }` grants. An adapter
 must separately establish all required policy and scope before returning one.
