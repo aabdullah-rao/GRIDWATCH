@@ -1,3 +1,5 @@
+import { mountRestoration } from './restoration.routes.js';
+import { grants as restorationGrants } from '../services/restoration.service.js';
 import { mountFieldWork } from './field-work.routes.js';
 import { mountAssignments } from './crew-assignment.routes.js';
 import { workflow as workflowAdapters } from '../services/outage-workflow.service.js';
@@ -24,6 +26,7 @@ import { createPersistOutage } from '../modules/outages/persistence/outage-regis
 import { createReadDetail, createReadList } from '../modules/outages/persistence/outage-list.js';
 
 const gates = new Map([
+  ...Object.entries(restorationGrants).map(([action, key]) => ['restoration-' + action, key]),
   ['queue', 'outages.assign_crew'], ['withdraw', 'assignments.withdraw'],
   ['register', 'outages.create'], ['submitReport', 'outages.submit_report'],
   ['list', 'outages.read'], ['detail', 'outages.read'], ['statusHistory', 'outages.read'],
@@ -53,6 +56,7 @@ export function createOutageRouter({ visibleIds, disclosure, writeAudit, workflo
   if (typeof auditWriter === 'function') {
     if (workflow) {
       mountWorkflow(router, dataSource, auditWriter);
+      mountRestoration(router, outageGuards, dataSource, auditWriter);
       mountFieldWork(router, outageGuards, dataSource, auditWriter);
       mountAssignments(router, outageGuards, dataSource, auditWriter);
     }

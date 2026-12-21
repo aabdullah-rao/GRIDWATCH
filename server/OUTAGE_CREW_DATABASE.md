@@ -607,7 +607,7 @@ The final combined regression run reported **652 passed, 0 failed, 0 skipped**. 
 - Whether an outage may have multiple active crews.
 - Whether duplicate active assignments of the same crew are allowed.
 - Whether repair activities need separate history storage.
-- How to retain complete restoration submission and approval history.
+- Restoration history is covered by the [restoration migration](README.md#restoration-workflow).
 - Approval of the proposed root-cause categories.
 - The final outage reference generation format.
 - Audit storage and ownership coordination with Abdullah.
@@ -615,6 +615,6 @@ The final combined regression run reported **652 passed, 0 failed, 0 skipped**. 
 ### Other integration limits
 
 - Confirm remaining transitions, permissions, business timezone and evidence requirements before implementing production writes.
-- Current restoration fields store one set of values. Repeated approvals can overwrite earlier details. Status history alone is insufficient for independent evidence or approval versions. Agree on retention and new tables before extending this model.
+- The outage stores current restoration values. The restoration_submissions table preserves each attempt and decision.
 - Review generated migrations for `GENERATED ALWAYS AS IDENTITY`. The existing migrations specify it explicitly even where TypeORM metadata loses the ALWAYS option.
 - Material consumption, inventory, work-order integration, notifications, SLA tracking, safety permits, shifts and handover tables remain pending. No such dependencies are assumed by the examples.

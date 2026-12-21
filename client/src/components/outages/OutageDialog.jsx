@@ -1,3 +1,4 @@
+import Restoration from './Restoration.jsx';
 import FieldWork from './FieldWork.jsx';
 import CrewAssignments from './CrewAssignments.jsx';
 import OutageActions from './OutageActions.jsx';
@@ -34,6 +35,7 @@ export function OutageRegistrationDialog(props) {
 
 export function OutageDetailsDialog({ outage: { outage_id }, user, onSaved, ...props }) {
   const [pending, setPending] = useState(false);
+  const supervisor = user.role.role_name === 'Supervisor';
   const technician = user.role.role_name === 'Field Technician';
   const assignments = (technician || user.role.role_name === 'Dispatcher') && user.permissions.includes('assignments.read');
   const owner = user.role.role_name === 'Consumer-Service Agent';
@@ -46,7 +48,7 @@ export function OutageDetailsDialog({ outage: { outage_id }, user, onSaved, ...p
       owner ? api.get(path + '/status-history', { signal }) : null,
       assignments ? api.get(path + '/crew-assignments', { signal }) : null,
       assignments ? api.get(path + '/crew-assignments/history', { signal }) : null,
-      technician ? null : api.get(path + '/workflow', { signal })])
+      technician || supervisor ? null : api.get(path + '/workflow', { signal })])
       .then(([detail, history, panel, events, options]) => {
         if (signal.aborted) return;
         const workflow = options?.data.data;
@@ -56,7 +58,7 @@ export function OutageDetailsDialog({ outage: { outage_id }, user, onSaved, ...p
       })
       .catch(() => { if (!signal.aborted) setResult({ error: true }); });
     return () => controller.abort();
-  }, [outage_id, owner, assignments, technician]);
+  }, [outage_id, owner, assignments, technician, supervisor]);
 
   return (
     <OutageDialog {...props} title="View Outage" onClose={pending ? event => event.preventDefault() : props.onClose}>
@@ -79,6 +81,10 @@ export function OutageDetailsDialog({ outage: { outage_id }, user, onSaved, ...p
           <FieldWork key={attempt.crew_assignment_id} user={user} attempt={attempt} outageId={outage_id}
             pending={pending} setPending={setPending} onSaved={onSaved} />
         ))}
+      {(supervisor || (technician && user.permissions.includes('outages.submit_restoration'))) &&
+        ['Repair In Progress', 'Pending Restoration Approval', 'Restored', 'Closed'].includes(result.outage.current_status) &&
+        <Restoration user={user} outageId={outage_id} attempts={result.panel?.attempts}
+          pending={pending} setPending={setPending} onSaved={onSaved} />}
       {owner && <section className="outage-history">
         <h3>Status history</h3>
         {result.events.length ? <ol>

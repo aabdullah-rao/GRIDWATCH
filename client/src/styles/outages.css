@@ -251,3 +251,6 @@ body:has(.outage-dialog[open]) { overflow: hidden; }
 .field-work form { margin-block: .75rem; }
 .field-work label:has(textarea) { flex-basis: 100%; }
 .field-work :is(input, textarea) { min-width: 0; width: 100%; }
+
+.restoration label.restoration-check { display: flex; align-items: center; gap: .6rem; flex-basis: 100%; }
+.restoration .restoration-check input[type="checkbox"] { width: 1.1rem; height: 1.1rem; flex: none; padding: 0; }

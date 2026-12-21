@@ -9,12 +9,14 @@ export async function writeAudit(manager, event) {
     'assignments.accept', 'assignments.reject', 'assignments.withdraw',
     'assignments.start_response', 'diagnoses.create', 'diagnoses.root_cause',
     'diagnoses.start_repair', 'diagnoses.repair_activity',
+    'restorations.submit', 'restorations.approve', 'restorations.reject', 'outages.close', 'assignments.complete',
     'assets.create', 'assets.update', 'assets.archive']);
   if (!actions.has(event?.action)) {
     throw new TypeError('Invalid transactional audit event.');
   }
   const target = event.action.startsWith('outages.') ? event.outageId
     : event.action.startsWith('assignments.') ? event.assignmentId
+    : event.action.startsWith('restorations.') ? event.submissionId
     : event.action.startsWith('diagnoses.') ? event.diagnosisId
     : event.action.startsWith('assets.') ? event.assetId : event.userId;
   if (!manager?.queryRunner?.isTransactionActive || !isValidId(event?.actorId) || !isValidId(target)) {
