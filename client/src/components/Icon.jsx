@@ -1,4 +1,9 @@
 const paths = {
+  helmet: 'M3 17v-2a9 9 0 0 1 7-9m4 0a9 9 0 0 1 7 9v2M10 12V4h4v8M2 17h20v3H2Z',
+  pulse: 'M2 13h5l3-10 4 18 3-11 2 3h3',
+  pause: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM10 8v8m4-8v8',
+  crown: 'M5 20h14M3 6l5 4 4-7 4 7 5-4-2 10H5Z',
+  filter: 'M2 4h20l-8 9v7l-4-2v-5Z',
   barcode: 'M3 4v16M7 7v10M10 4v16M14 6v12M17 7v10M21 4v16',
   tag: 'M3 3h9l10 10-9 9L3 12ZM8 8h.2',
   gauge: 'M3 18a10 10 0 1 1 18 0M12 14l5-6M5 11l2 1m5-8v2m7 5-2 1M14 15a2 2 0 1 1-4 0 2 2 0 1 1 4 0Z',

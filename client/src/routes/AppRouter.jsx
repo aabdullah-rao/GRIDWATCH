@@ -1,4 +1,5 @@
 import Administration from '../pages/Administration.jsx';
+import FieldCrews from '../pages/FieldCrews.jsx';
 import Assets from '../pages/Assets.jsx';
 import Outages from '../pages/Outages.jsx';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
@@ -21,6 +22,9 @@ export default function AppRouter() {
               <RequirePermission permission={routePermissions['/administration']}><Administration /></RequirePermission>
             } />
             <Route path="dashboard" element={<Dashboard />} />
+            <Route path="field-crews" element={
+              <RequirePermission permission={routePermissions['/field-crews']}><FieldCrews /></RequirePermission>
+            } />
             <Route path="assets" element={<RequirePermission permission={routePermissions["/assets"]}><Assets /></RequirePermission>} />
             <Route path="outages" element={<RequirePermission permission={routePermissions["/outages"]}><Outages /></RequirePermission>} />
             <Route path="service-areas" element={<RequirePermission permission={routePermissions["/service-areas"]}><ServiceAreas /></RequirePermission>} />

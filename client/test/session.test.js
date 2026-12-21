@@ -186,3 +186,9 @@ test('administration requires an explicit users.read grant for return navigation
   assert.equal(destination('/administration', granted), '/dashboard');
   assert.equal(destination('/administration', { ...granted, role: { role_name: 'Administrator' } }), '/administration');
 });
+
+test('field crew navigation requires the crews.read grant', () => {
+  assert.equal(destination('/field-crews', user), '/dashboard');
+  const granted = { ...user, permissions: [...user.permissions, 'crews.read'] };
+  assert.equal(destination('/field-crews', granted), '/field-crews');
+});

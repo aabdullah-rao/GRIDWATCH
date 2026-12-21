@@ -39,6 +39,7 @@ function loginError(error) {
 export const routePermissions = Object.freeze({
   '/administration': 'users.read',
   '/assets': 'assets.read',
+  '/field-crews': 'crews.read',
   '/outages': 'outages.read',
   '/service-areas': 'service_areas.read',
 });
