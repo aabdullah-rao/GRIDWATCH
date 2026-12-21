@@ -1,4 +1,8 @@
 const paths = {
+  barcode: 'M3 4v16M7 7v10M10 4v16M14 6v12M17 7v10M21 4v16',
+  tag: 'M3 3h9l10 10-9 9L3 12ZM8 8h.2',
+  gauge: 'M3 18a10 10 0 1 1 18 0M12 14l5-6M5 11l2 1m5-8v2m7 5-2 1M14 15a2 2 0 1 1-4 0 2 2 0 1 1 4 0Z',
+  document: 'M5 2h9l5 5v15H5ZM14 2v6h5M8 12h8M8 16h6',
   info: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM12 11v6m0-10v.3',
   person: 'M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0ZM4 21a8 7 0 0 1 16 0Z',
   reset: 'M12 3a9 9 0 1 1-6 2M2 5h4v4',
