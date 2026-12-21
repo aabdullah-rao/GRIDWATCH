@@ -30,12 +30,9 @@ export const details = handle(async req => ({
 
 export const update = handle(async req => {
   const events = [];
-  // Use the existing (manager, event) => true contract. The proposed writer
-  // only accepts create events, so never pass updates off as creations.
+  const auditRequired = env.AUDIT_REQUIRED || process.env.AUDIT_REQUIRED === 'true';
   const writer = req.app.locals.employeeAudit;
-  if ((env.AUDIT_REQUIRED || process.env.AUDIT_REQUIRED === 'true') && !writer) {
-    throw new ProvisioningError(503, 'Employee updates require audit storage.');
-  }
+  if (auditRequired && !writer) throw new ProvisioningError(503, 'Employee updates require audit storage.');
   const user = await updateEmployee(req.user, req.params.id, req.body, async (tx, event) => {
     if (writer) return writer(tx, event);
     events.push(event);

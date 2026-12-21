@@ -252,9 +252,23 @@ Consumer-Service Agent's own unarchived reports. No policy is configured.
 Do not expose history or summaries without separate section disclosure checks.
 
 Registration requires `writeAudit(manager, event)` to persist the allowlisted
-action, actorId, outageId and occurredAt on the supplied transaction and
+action, actor ID and outage ID with a database timestamp on the supplied transaction and
 return literal true. Failure rolls back both New and initial history.
-There is no approved audit table or default writer. The controller returns
+Migration `src/database/migrations/1797897600000-CreateAuditLogs.js` creates
+the audit log table. `AUDIT_REQUIRED=true` enforces the transactional writer
+for authenticated employee creation and updates and the outage registration
+router. It stores only action, actor and target IDs and a database timestamp. Leave it unset before
+deployment. The router is not mounted by the application.
+
+Supply a trusted `disclosure` map keyed by `status-history`, `assignment-history`
+or `diagnosis-history` only after row and field policies are approved. Each resolver
+receives the transaction manager and the verified user and path IDs. In addition
+to the persistence adapter grant, technician histories require explicit
+`allowedStatuses` for active membership checks. No default policy is provided.
+Use `outageJson` before handlers requiring an empty JSON object, including for
+chunked bodies. Do not parse those bodies first with another parser.
+
+The registration controller returns
 only `outage_id`, `outage_reference`, `outage_type`, `priority`,
 `severity` and `current_status` in `data`.
 

@@ -606,4 +606,6 @@ target ID and timestamp after commit. A trusted startup integration may supply
 `app.locals.employeeAudit(manager, event)` for users.update and users.assign_role.
 It must persist on that transaction and return true. A failure rolls back all
 changes. With AUDIT_REQUIRED=true, an absent update writer returns 503.
-No proposed audit schema is activated.
+The audit schema is activated by migration
+`1797897600000-CreateAuditLogs.js`. Persistent audit writers are used for
+employee creation and updates and outage registration when `AUDIT_REQUIRED=true`.
