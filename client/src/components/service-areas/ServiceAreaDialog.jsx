@@ -16,7 +16,7 @@ function AreaDetails({ area }) {
   );
 }
 
-export default function ServiceAreaDialog({ mode, area, trigger, onClose }) {
+export default function ServiceAreaDialog({ mode, area, trigger, canArchive, onClose, onSaved }) {
   const ref = useRef(null);
   const title = { add: 'Add Service Area', edit: 'Edit Service Area', view: 'Service Area Details' };
 
@@ -49,7 +49,8 @@ export default function ServiceAreaDialog({ mode, area, trigger, onClose }) {
         <h2 id="area-dialog-title"><Icon name="Service Areas" />{title[mode]}</h2>
         <button type="button" aria-label="Close dialog" onClick={onClose}><Icon name="close" /></button>
       </div>
-      {mode === 'view' ? <AreaDetails area={area} /> : <ServiceAreaForm area={area} onCancel={onClose} />}
+      {mode === 'view' ? <AreaDetails area={area} /> :
+        <ServiceAreaForm area={area} canArchive={canArchive} onCancel={onClose} onSaved={onSaved} />}
     </dialog>
   );
 }
