@@ -1,0 +1,168 @@
+.crews {
+  container-type: inline-size;
+  max-width: 90rem;
+  margin: auto;
+  font-size: var(--text-small);
+  --tint: color-mix(in srgb, var(--brand) 9%, var(--surface));
+  --edge-color: color-mix(in srgb, var(--brand) 20%, var(--border));
+}
+
+.crews :is(h2, h3, p, dl, dd) { margin: 0; }
+.crews :is(p, small) { color: var(--text-secondary); line-height: 1.45; }
+.crews small { display: block; font-size: .82rem; font-weight: 400; }
+.crews :is(nav, button, h3, dt), .crew-heading, .crew-person, .crew-identity, .crew-leader {
+  display: flex;
+  align-items: center;
+  gap: .65rem;
+}
+.crews nav a { display: flex; color: var(--brand-text); padding: .45rem; }
+.crew-banner, .crew-panel, .crew-stats > div, .crew-dialog {
+  border-radius: var(--radius-panel);
+  border: 1px solid var(--border);
+  background-color: var(--surface);
+  box-shadow: var(--shadow);
+}
+.crew-banner {
+  --theme-tint: color-mix(in srgb, var(--brand) 17%, transparent);
+  --theme-highlight: color-mix(in srgb, var(--brand) 50%, transparent);
+  background-color: var(--hero-base);
+  background-image: radial-gradient(ellipse 44% 170% at 91% 207%, transparent 38%, var(--theme-tint) 99%, var(--theme-highlight) 99.5%, transparent 100%),
+    linear-gradient(110deg, var(--theme-tint) -60%, transparent 70%);
+  border-color: var(--edge-color);
+  padding: clamp(1rem, 2.2vw, 2rem);
+  margin-top: .5rem;
+}
+.crew-banner h2 { font-size: var(--text-hero); letter-spacing: -.045em; margin: .25rem 0 .5rem; }
+.crew-banner h2 span { color: var(--maintenance); }
+.crew-banner p { color: var(--text); font-size: 1rem; max-width: 42rem; }
+.crews .crew-stats, .crew-filters {
+  display: grid;
+  gap: 1rem;
+  margin: 1rem 0;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.crew-stats > div {
+  position: relative;
+  padding: 1rem .5rem 1rem 4.7rem;
+  border-color: color-mix(in srgb, var(--accent) 26%, var(--surface));
+  --theme-tint: color-mix(in srgb, var(--accent) 12%, transparent);
+  background-image: linear-gradient(120deg, var(--theme-tint), transparent 120%);
+}
+.crew-stats dt { font-weight: 700; }
+.crew-stats dd { margin-top: .35rem; color: var(--text-secondary); }
+.crew-stats .icon {
+  position: absolute;
+  left: 1rem;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 2.75rem;
+  height: 2.75rem;
+  color: var(--accent);
+  filter: var(--glow);
+}
+.crew-panel, .crew-dialog { padding: clamp(.75rem, 1.5vw, 1.5rem); }
+.crew-heading { gap: 1rem; }
+.crew-heading > .icon, .crew-identity > .icon, .crew-notice > .icon {
+  color: var(--brand-text);
+  width: 2.65rem;
+  height: 2.65rem;
+  filter: var(--glow);
+}
+.crew-heading :is(h2,h3) { font-size: 1.4rem; letter-spacing: -.035em; margin-bottom: .2rem; }
+.crew-filters { grid-template-columns: 1.65fr 1.1fr .95fr .85fr; margin-block: 1.35rem; }
+.crew-filters label { position: relative; min-width: 0; }
+.crew-filters .icon { color: var(--brand-text); }
+.crew-filters label .icon { position: absolute; top: 50%; left: .8rem; transform: translateY(-50%); pointer-events: none; }
+.crews :is(input,select,button) {
+  min-height: var(--target-size);
+  color: var(--text);
+  background-color: var(--surface);
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-control);
+}
+.crew-filters :is(input,select) { width: 100%; padding: .5rem .35rem .5rem 2.5rem; }
+.crew-filters input::placeholder { color: var(--text-secondary); opacity: 1; }
+.crews button {
+  justify-content: center;
+  gap: .4rem;
+  padding: .5rem .75rem;
+  color: var(--brand-text);
+  font-weight: 600;
+  cursor: pointer;
+}
+.crews button:hover:enabled { background-color: var(--tint); text-decoration: underline; }
+.crews :disabled { opacity: 1; cursor: not-allowed; color: var(--text-secondary); border-color: var(--border); }
+.crews table { width: 100%; table-layout: fixed; border-spacing: 0; text-align: left; }
+.crews :is(th,td) { padding: .55rem; border-bottom: 1px solid var(--border); }
+.crews thead th { background-color: var(--tint); padding-block: .8rem; }
+.crews thead th:first-child { border-radius: .6rem 0 0 .6rem; width: 21%; }
+.crews thead th:last-child { border-radius: 0 .6rem .6rem 0; }
+.crew-panel thead th:nth-child(3) { width: 20%; }
+.crew-panel thead th:nth-child(4) { width: 10%; }
+.crew-panel thead th:last-child { width: 7rem; }
+.crews tbody tr:nth-child(even) { background-color: color-mix(in srgb, var(--brand) 3%, var(--surface)); }
+.crew-person > .icon { width: 2rem; height: 2rem; padding: .35rem; background-color: var(--tint); color: var(--brand-text); border-radius: 50%; }
+th .crew-person > .icon { border-radius: .55rem; }
+.crews .semantic-badge:not([data-tone="orange"])::before {
+  content: '';
+  background: currentColor;
+  width: .55rem;
+  height: .55rem;
+  border-radius: 50%;
+  flex: none;
+}
+.crew-notice { text-align: center; padding: 2rem .25rem; }
+.crew-notice strong { display: block; margin: .65rem 0 .35rem; font-size: 1.1rem; }
+.crew-panel nav { flex-wrap: wrap; padding-top: 1rem; }
+.crew-panel nav span { margin-right: auto; color: var(--text-secondary); }
+
+body:has(.crew-dialog[open]) { overflow: hidden; }
+.crew-dialog {
+  container-type: inline-size;
+  width: min(54rem, 95vw);
+  max-width: 95vw;
+  max-height: 94dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  color: var(--text);
+  font-size: var(--text-small);
+  overflow-wrap: anywhere;
+}
+.crew-dialog::backdrop { background: rgb(0 0 0 / 48%); }
+.crew-dialog .crew-heading button { margin-left: auto; min-width: var(--target-size); border-color: transparent; }
+.crew-identity { flex-wrap: wrap; padding: 1rem; margin-top: 1rem; }
+.crew-identity > div { flex: 1 1 9rem; }
+.crew-identity strong { font-size: 1.5rem; }
+.crew-dialog h3 { margin: 1.1rem 0 .55rem; font-size: 1.1rem; }
+.crew-dialog h3 .icon { color: var(--brand-text); }
+.crew-dialog dl, .crew-leader { border: 1px solid var(--border); border-radius: .8rem; padding: 0 1rem; }
+.crew-dialog dl > div { display: grid; grid-template-columns: 38% 1fr; padding: .55rem 0; gap: .35rem; }
+.crew-dialog dl > div + div { border-top: 1px solid var(--border); }
+.crew-leader { flex-wrap: wrap; padding-block: .75rem; background-color: var(--tint); margin-bottom: .5rem; }
+.crew-leader .crew-person { flex: 1 1 12rem; }
+.crew-period { display: grid; gap: .3rem; }
+.crew-leader .crew-period { display: flex; flex-wrap: wrap; gap: .5rem 2rem; width: 100%; }
+.crew-dialog footer { display: flex; justify-content: end; border-top: 1px solid var(--border); margin-top: 1rem; padding-top: 1rem; }
+.crew-dialog footer button { min-width: 7rem; }
+
+@container (max-width: 56rem) {
+  .crews .crew-stats, .crew-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container (max-width: 50rem) {
+  .crew-panel td[colspan], .crews table, .crews tbody, .crews tr { display: block; }
+  .crews thead { position: absolute; clip-path: inset(50%); width: 1px; overflow: hidden; }
+  .crews tr [data-label] { display: grid; grid-template-columns: 37% minmax(0, 1fr); gap: .6rem; align-items: center; }
+  .crews [data-label]::before { content: attr(data-label); color: var(--text-secondary); font-weight: 600; }
+  .crews tbody tr + tr { border-top: 2px solid var(--edge-color); }
+}
+@container (max-width: 31rem) {
+  .crew-filters, .crew-dialog dl > div, .crews tr [data-label] { grid-template-columns: minmax(0, 1fr); }
+  .crews .crew-stats { gap: .5rem; }
+  .crew-stats > div { padding: .75rem .5rem; text-align: center; }
+  .crew-stats dt { flex-direction: column; gap: .35rem; }
+  .crew-stats .icon { position: static; transform: none; width: 2rem; height: 2rem; }
+  .crew-heading { gap: .5rem; }
+  .crew-heading > .icon { width: 1.85rem; height: 1.85rem; }
+  .crew-panel nav span { width: 100%; }
+  .crew-panel nav button { flex: 1; padding-inline: .3rem; }
+}

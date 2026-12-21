@@ -80,6 +80,7 @@
     .panel, .panel__empty, .icon, .header time span,
     .login__copy p, .login__copy h2 span, .login-form, .login-form h1,
     .login-form label, .login-form [role="alert"],
+    .crews :is(h2, span, small, p, tr, td, th, dt, dd, nav, a, footer, dl, section, article),
     .assets, .asset-dialog, .asset-panel, .asset-title > .icon, .asset-notice > .icon,
     .asset-panel :is(thead, tr, td, th, small, p, h3, dl div, label span),
     .asset-dialog :is(footer, [role="tablist"]),
