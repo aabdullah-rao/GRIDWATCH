@@ -20,6 +20,9 @@ export default new EntitySchema({
     diagnosed_at: { type: 'timestamptz', default: () => 'now()' },
     repair_started_at: { type: 'timestamptz', nullable: true },
     repair_completed_at: { type: 'timestamptz', nullable: true },
+    // Automatic increments alone cannot prevent lost updates. Persistence adapters
+    // must match the expected version and increment it in the same UPDATE.
+    version: { type: 'integer', version: true, nullable: false, default: 1 },
   },
   relations: {
     outage: {
@@ -32,6 +35,7 @@ export default new EntitySchema({
     crew_assignment: {
       type: 'many-to-one',
       target: 'CrewAssignment',
+      createForeignKeyConstraints: false,
       nullable: true,
       joinColumn: { name: 'crew_assignment_id', referencedColumnName: 'crew_assignment_id' },
       onDelete: 'NO ACTION',
@@ -51,7 +55,17 @@ export default new EntitySchema({
       onDelete: 'NO ACTION',
     },
   },
+  // Keep outage_id owned by the outage relation. The composite FK uses
+  // PostgreSQL's default MATCH SIMPLE when the assignment ID is null.
+  foreignKeys: [{
+    target: 'CrewAssignment',
+    columnNames: ['crew_assignment_id', 'outage_id'],
+    referencedColumnNames: ['crew_assignment_id', 'outage_id'],
+    onDelete: 'NO ACTION',
+    onUpdate: 'NO ACTION',
+  }],
   checks: [
+    { expression: '"version" >= 1' },
     { expression: `"repair_completed_at" >= "repair_started_at"` },
   ],
   indices: [

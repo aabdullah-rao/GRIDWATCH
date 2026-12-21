@@ -2,7 +2,7 @@
 
 ## 1. Scope
 
-Phases 1–4 provide PostgreSQL storage, TypeORM EntitySchema mappings, migrations, integrity tests and a proposed category seed. This guide describes how future services should use them. No API or production workflow service is supplied here.
+Phases 1-5 provide PostgreSQL storage, TypeORM EntitySchema mappings, migrations, integrity tests and a proposed category seed. This guide describes how future services should use them. No API or production workflow service is supplied here.
 
 **Storage boundary.** Repair details live in `outage_diagnoses`. Restoration submission and approval fields live in `outages`. `outage_status_history` records status changes. There are no separate repair, restoration or approval tables. Agree on a schema change before supporting multiple independently tracked repairs, submissions or approvals.
 
@@ -49,7 +49,8 @@ erDiagram
     crew_assignments ||..o{ assignment_history : "crew_assignment_id"
     users |o..o{ assignment_history : "acted_by"
     outages ||..o{ outage_diagnoses : "outage_id"
-    crew_assignments |o..o{ outage_diagnoses : "crew_assignment_id"
+    crew_assignments |o..o{ crew_assignments : "previous_assignment_id, outage_id"
+    crew_assignments |o..o{ outage_diagnoses : "crew_assignment_id, outage_id"
     users ||..o{ outage_diagnoses : "recorded_by"
     root_cause_categories |o..o{ outage_diagnoses : "root_cause_category_id"
 ```
@@ -88,6 +89,7 @@ A dash means no explicit default or additional constraint. `IDENTITY ALWAYS` mea
 | `created_at` | TIMESTAMPTZ | No | `now()` | — |
 | `updated_at` | TIMESTAMPTZ | No | `now()` | — |
 | `archived_at` | TIMESTAMPTZ | Yes | — | — |
+| `version` | INTEGER | No | `1` | CHECK (`version >= 1`) |
 
 - Check `outage_type IN ('planned', 'unplanned')`
 - Check `priority IN ('low', 'medium', 'high', 'critical')`
@@ -180,6 +182,7 @@ A dash means no explicit default or additional constraint. `IDENTITY ALWAYS` mea
 | Column | Type | Nullable | Default / generation | Key or constraint |
 |---|---|---|---|---|
 | `crew_assignment_id` | BIGINT | No | `IDENTITY ALWAYS` | PK |
+| `previous_assignment_id` | BIGINT | Yes | `NULL` (implicit) | Composite self-reference with `outage_id` |
 | `outage_id` | BIGINT | No | — | FK → outages.outage_id |
 | `crew_id` | BIGINT | No | — | FK → crews.crew_id |
 | `assigned_by` | BIGINT | No | — | FK → users.user_id |
@@ -190,10 +193,14 @@ A dash means no explicit default or additional constraint. `IDENTITY ALWAYS` mea
 | `rejection_reason` | TEXT | Yes | — | — |
 | `withdrawn_at` | TIMESTAMPTZ | Yes | — | — |
 | `completed_at` | TIMESTAMPTZ | Yes | — | — |
+| `version` | INTEGER | No | `1` | CHECK (`version >= 1`) |
 | `created_at` | TIMESTAMPTZ | No | `now()` | — |
 
 - Check `assignment_status IN ('Pending', 'Accepted', 'Rejected', 'Withdrawn', 'Completed')`
 - Check `assignment_status <> 'Rejected' OR (rejection_reason IS NOT NULL AND btrim(rejection_reason) <> '')`
+- Unique `(crew_assignment_id, outage_id)` supplies the target key for both composite references.
+- Check `previous_assignment_id <> crew_assignment_id` prevents direct self-reference.
+- B-tree index `IDX_b4e432f0e344de07a4e9e229a3` on `(previous_assignment_id)` supports successor lookups.
 - Index `(outage_id, assigned_at)`
 - Index `(crew_id, assignment_status)`
 
@@ -228,7 +235,7 @@ A dash means no explicit default or additional constraint. `IDENTITY ALWAYS` mea
 |---|---|---|---|---|
 | `diagnosis_id` | BIGINT | No | `IDENTITY ALWAYS` | PK |
 | `outage_id` | BIGINT | No | — | FK → outages.outage_id |
-| `crew_assignment_id` | BIGINT | Yes | — | FK → crew_assignments.crew_assignment_id |
+| `crew_assignment_id` | BIGINT | Yes | `NULL` (implicit) | Composite FK with `outage_id` to `crew_assignments` |
 | `recorded_by` | BIGINT | No | — | FK → users.user_id |
 | `fault_category` | VARCHAR(100) | Yes | — | — |
 | `root_cause_category_id` | BIGINT | Yes | — | FK → root_cause_categories.root_cause_category_id |
@@ -238,11 +245,23 @@ A dash means no explicit default or additional constraint. `IDENTITY ALWAYS` mea
 | `diagnosed_at` | TIMESTAMPTZ | No | `now()` | — |
 | `repair_started_at` | TIMESTAMPTZ | Yes | — | — |
 | `repair_completed_at` | TIMESTAMPTZ | Yes | — | — |
+| `version` | INTEGER | No | `1` | CHECK (`version >= 1`) |
 
 - Check `repair_completed_at >= repair_started_at`
 - Index `(outage_id, diagnosed_at)`
 - Index `(crew_assignment_id)`
 - Index `(root_cause_category_id)`
+
+### Migration 7 relationships
+
+Migration 7 initializes `outages.version`, `crew_assignments.version` and `outage_diagnoses.version` to 1 on existing rows. Existing `crew_assignments.previous_assignment_id` values start as `NULL`. No predecessor is inferred from timestamps.
+
+| Child columns in FK order | Referenced columns | TypeORM relation |
+|---|---|---|
+| `crew_assignments(previous_assignment_id, outage_id)` | `crew_assignments(crew_assignment_id, outage_id)` | `CrewAssignment.previous_assignment` |
+| `outage_diagnoses(crew_assignment_id, outage_id)` | `crew_assignments(crew_assignment_id, outage_id)` | `OutageDiagnosis.crew_assignment` |
+
+The second FK replaces the assignment-only diagnosis FK. Both use PostgreSQL's default `MATCH SIMPLE`. A null assignment ID skips that composite check. Otherwise the assignment must exist on the same outage. Each table retains its independent, required `outage_id` FK to `outages(outage_id)`. Both composite FKs use `ON DELETE NO ACTION ON UPDATE NO ACTION`. PostgreSQL rejects deletes or key changes that would leave dangling references. EntitySchema navigates by the assignment ID and declares the composite constraints separately so the outage relation owns the shared column.
 
 ## 5. TypeORM access
 
@@ -270,7 +289,7 @@ const validId = value => typeof value === 'string' &&
   /^[1-9]\d{0,18}$/.test(value) && BigInt(value) <= 9223372036854775807n
 ```
 
-Use a non-sequential public `outage_reference`, for example Node's `randomUUID()` (36 characters). PostgreSQL enforces uniqueness and a 40-character limit, with no generator or format check. On a confirmed reference collision retry registration with a fresh reference in a new transaction. Never infer access rights from possession of a reference.
+One proposed public `outage_reference` format is Node's `randomUUID()` (36 characters). PostgreSQL enforces uniqueness and a 40-character limit, with no generator or format check. On a confirmed reference collision retry registration with a fresh reference in a new transaction. Never infer access rights from possession of a reference.
 
 ## 7. Exact status vocabularies
 
@@ -283,28 +302,38 @@ Use these case-sensitive values for current status and both history status colum
 
 **Database contract.** PostgreSQL checks vocabulary and the rejection reason. It permits any pair of valid statuses, including repeats, subject to the other row constraints. It does not compare history with current state or insert history automatically.
 
-**Proposed service policy for review.** The following paths illustrate an allowlist. The repository contains no complete approved transition matrix. Confirm branching, cancellation rights, exceptions and terminal states before enabling writes. Tests that skip intermediate states demonstrate storage behavior only.
+**Agreed service rules.** Use one transaction for each operation and its applicable `assignment_history` and `outage_status_history` events. Append outage history only on a status change.
+
+| Operation | Service behavior |
+|---|---|
+| Register | Start at `New`. Record the initial event with a null `from_status`. |
+| Accept | Change `Pending` to `Accepted`. Starting field response is a separate operation that moves `Crew Assigned` to `Response In Progress`. |
+| Reject assignment | Change `Pending` to `Rejected`. Recheck valid crew coverage in the same transaction. Move to `Awaiting Crew` only if no valid coverage remains and the transition is permitted. Otherwise preserve the outage status. |
+| Record diagnosis | Save findings without starting repair. A separate start-repair operation moves `Response In Progress` to `Repair In Progress`. |
+| Reject restoration | Move `Pending Restoration Approval` back to `Repair In Progress` and record the status change. |
+
+**Other proposed paths for review.** The complete transition matrix still needs approval. Storage tests can skip intermediate states.
 
 | Operation | Proposed transition |
 |---|---|
-| Intake | New → Reported → Under Review → Classified → Awaiting Crew |
-| Dispatch | Awaiting Crew → Crew Assigned, create Pending attempt |
-| Accept | Pending → Accepted, Crew Assigned → Response In Progress |
-| Reject | Pending → Rejected, return to Awaiting Crew if no other active attempt remains |
+| Intake | New -> Reported -> Under Review -> Classified -> Awaiting Crew |
+| Dispatch | Awaiting Crew -> Crew Assigned, create Pending attempt |
 | Withdraw | Pending → Withdrawn, re-evaluate outstanding coverage |
-| Work | Response In Progress → Repair In Progress → Pending Restoration Approval |
+| Submit restoration | Repair In Progress -> Pending Restoration Approval |
 | Approve and close | Pending Restoration Approval → Restored → Closed |
 | Finish assignment | Accepted → Completed at the agreed completion milestone |
 | Cancel outage | Separate authorized decision. Eligible source states still require agreement |
 
-**Assignment rejection must never automatically cancel an outage.** No automatic cancellation or reassignment is implemented. Agree on withdrawal after acceptance, rejected restoration submissions, reopening and direct restoration without repair before adding those paths.
+**Assignment rejection must never automatically cancel an outage.** No automatic cancellation or reassignment is implemented. Agree on withdrawal after acceptance, reopening and direct restoration without repair before adding those paths.
 
 ## 9. Dispatch and response handling
 
 - Create one Pending row per attempt. Derive `assigned_by` from the authenticated dispatcher and record the initial event with a null previous status.
 - On acceptance or rejection set `acting_user_id` and `responded_at`. Require a trimmed, meaningful reason for rejection. PostgreSQL's default `btrim` removes spaces, so validate tabs and other whitespace in the service. Copy the reason to the event.
 - On withdrawal set `withdrawn_at`, preserve any prior response and record who withdrew the attempt and why in history. Set `completed_at` on completion.
-- Preserve prior attempts and events. For reassignment, resolve the old attempt under lock, check for conflicts and insert a fresh attempt even when selecting the same crew. Never replace the old crew ID. Append outage history only when its status changes.
+- Preserve prior attempts and events. For reassignment, resolve the old attempt under lock, check for conflicts and insert a fresh attempt even when selecting the same crew. Set the new `previous_assignment_id` to the old `crew_assignment_id`. Leave it null on initial dispatch. Never replace the old crew ID. Append outage history only when its status changes.
+
+PostgreSQL enforces predecessor existence, same-outage linkage and the direct self-reference check. The service must validate predecessor status eligibility, prevent indirect cycles, coordinate concurrent reassignments, evaluate valid crew coverage and enforce any approved duplicate-active-assignment policy. The composite unique key places no limit on active attempts per outage or crew.
 
 ## 10. Diagnosis and restoration
 
@@ -316,7 +345,35 @@ At submission record `restoration_submitted_by`, the temporary or permanent rest
 
 ## 11. Transaction recipes
 
-Illustrative ESM snippets share the helpers below. Each `write` call is a separate operation. Inputs such as `actor` (a user ID string) come from trusted context. `policy` stands for future authorization, eligibility, transition, evidence and conflict checks that throw on failure. Its methods must use the supplied manager and acquire any additional locks in section 12 order. These examples assume one active attempt per outage and crew, pending team agreement.
+### Atomic compare-and-swap updates
+
+The caller supplies the expected version observed for **each existing row being updated**. Bind the row ID as `$1`, its expected version as `$2` and the new value as `$3` in each independent example. Use authorized, validated inputs. Return the new version to the caller after commit.
+
+```sql
+UPDATE outages
+SET description = $3, updated_at = now(), version = version + 1
+WHERE outage_id = $1 AND version = $2
+RETURNING version;
+
+UPDATE crew_assignments
+SET assignment_status = 'Accepted', acting_user_id = $3,
+    responded_at = now(), version = version + 1
+WHERE crew_assignment_id = $1 AND version = $2
+RETURNING version;
+
+UPDATE outage_diagnoses
+SET diagnosis_details = $3, version = version + 1
+WHERE diagnosis_id = $1 AND version = $2
+RETURNING version;
+```
+
+The acceptance example is the write step after checking eligibility and `Pending` status. Include the history insert in the same transaction. One affected row means the write and increment succeeded atomically. Zero affected rows means the conditional write failed. Abort the operation. Where the API distinguishes absence from conflict, use an authorized existence check or the locked row to identify a missing record. Map stale versions to **HTTP 409 Conflict**. Never silently retry with the latest version.
+
+TypeORM `version: true` alone cannot prevent lost updates. Never use unconditional `save()` or ID-only updates for concurrency-sensitive changes. A fresh version read under lock cannot replace the caller's expected version.
+
+### Transaction helpers
+
+Illustrative ESM snippets share the helpers below. Each `write` call is a separate operation. Inputs such as `actor` (a user ID string) come from trusted context. `policy` stands for future authorization, eligibility, transition, evidence and conflict checks that throw on failure. Its methods must use the supplied manager and acquire any additional locks in section 12 order. The `expected` object holds caller-supplied versions for this operation. Its keys and the policy helpers are illustrative adapter inputs, not database columns. Use one transaction manager for all related writes.
 
 ```js
 import { randomUUID } from 'node:crypto'
@@ -326,12 +383,21 @@ const lock = (m, entity, where) => m.getRepository(entity).findOneOrFail({
   where, lock: { mode: 'pessimistic_write' },
 })
 
-async function move(m, outage, next, actor, reason) {
+async function change(m, entity, key, version, fields) {
+  if (!Number.isInteger(version) || version < 1) throw new Error('Expected version required')
+  const result = await m.createQueryBuilder().update(entity)
+    .set({ ...fields, version: () => 'version + 1' })
+    .where({ ...key, version }).returning('version').execute()
+  if (result.affected !== 1) throw new Error('Conditional write failed')
+  return result.raw[0].version
+}
+
+async function move(m, outage, next, actor, reason, fields = {}) {
   const previous = outage.current_status
   await policy.transition(m, outage, next, actor)
-  outage.current_status = next
-  outage.updated_at = new Date()
-  await m.getRepository('Outage').save(outage)
+  await change(m, 'Outage', { outage_id: outage.outage_id }, expected.outage, {
+    ...fields, current_status: next, updated_at: new Date(),
+  })
   await m.getRepository('OutageStatusHistory').insert({
     outage_id: outage.outage_id, from_status: previous, to_status: next,
     changed_by: actor, change_reason: reason,
@@ -392,18 +458,21 @@ await write(async m => {
   const reason = rejected ? input.reason?.trim() : null
   if (rejected && !reason) throw new Error('Rejection reason required')
   await policy.response(m, actor, o, crew, a, decision)
-  await m.getRepository('CrewAssignment').update({ crew_assignment_id }, {
+  await change(m, 'CrewAssignment', { crew_assignment_id }, expected.assignment, {
     assignment_status: decision, acting_user_id: actor,
     responded_at: new Date(), rejection_reason: reason,
   })
   await m.getRepository('AssignmentHistory').insert({
     crew_assignment_id, from_status: 'Pending', to_status: decision, acted_by: actor, reason,
   })
-  await move(m, o, rejected ? 'Awaiting Crew' : 'Response In Progress', actor, reason)
+  if (rejected && !(await policy.hasValidCoverage(m, o)) &&
+      await policy.canTransition(m, o, 'Awaiting Crew', actor)) {
+    await move(m, o, 'Awaiting Crew', actor, reason)
+  }
 })
 ```
 
-### Record findings and begin repair
+### Record findings and start repair separately
 
 ```js
 await write(async m => {
@@ -412,7 +481,15 @@ await write(async m => {
   await m.getRepository('OutageDiagnosis').insert({
     outage_id, recorded_by: actor, crew_assignment_id: input.assignmentId,
     root_cause_category_id: input.categoryId, diagnosis_details: input.details,
-    repair_activity: input.activity, repair_started_at: input.startedAt,
+  })
+})
+
+await write(async m => {
+  const o = await lock(m, 'Outage', { outage_id })
+  await policy.startRepair(m, actor, o, input)
+  await lock(m, 'OutageDiagnosis', { diagnosis_id, outage_id })
+  await change(m, 'OutageDiagnosis', { diagnosis_id, outage_id }, expected.diagnosis, {
+    repair_started_at: input.startedAt,
   })
   await move(m, o, 'Repair In Progress', actor, 'Repair started')
 })
@@ -426,18 +503,18 @@ Submission and approval are distinct user actions. Never hold a transaction open
 await write(async m => {
   const o = await lock(m, 'Outage', { outage_id })
   await policy.submission(m, actor, o, input)
-  o.restoration_submitted_by = actor
-  o.restoration_type = input.type
-  o.actual_restoration_at = input.recoveredAt
-  await move(m, o, 'Pending Restoration Approval', actor, input.reason)
+  await move(m, o, 'Pending Restoration Approval', actor, input.reason, {
+    restoration_submitted_by: actor, restoration_type: input.type,
+    actual_restoration_at: input.recoveredAt,
+  })
 })
 
 await write(async m => {
   const o = await lock(m, 'Outage', { outage_id })
   await policy.approval(m, approver, o)
-  o.restoration_approved_by = approver
-  o.restoration_approved_at = new Date()
-  await move(m, o, 'Restored', approver, 'Restoration approved')
+  await move(m, o, 'Restored', approver, 'Restoration approved', {
+    restoration_approved_by: approver, restoration_approved_at: new Date(),
+  })
 })
 ```
 
@@ -446,9 +523,9 @@ await write(async m => {
 PostgreSQL READ COMMITTED takes a fresh snapshot per statement. Two dispatchers can both see an empty assignment search. A pessimistic write lock (`SELECT ... FOR UPDATE`) on missing rows protects nothing.
 
 1. Standardize lock order across writers. A proposed order is outages → crews → assignments → technician profiles → memberships → categories → diagnoses. Lock multiple rows of one kind in ascending numeric ID order, including both crews during reassignment. Skip unrelated kinds. Revalidate IDs discovered before locking.
-2. Lock the outage and crew parents even for the first assignment. After waiting, run a fresh query for conflicts on **either** resource. For the proposed policy check `assignment_status IN ('Pending', 'Accepted') AND (outage_id = $1 OR crew_id = $2)`. Reject a conflict before inserting. All dispatch, withdrawal and reassignment writers must follow the same protocol.
+2. Lock the outage and crew parents even for the first assignment. After waiting, recheck coverage and any approved conflict policy with fresh queries. All dispatch, withdrawal and reassignment writers must follow the same protocol.
 3. Recheck eligibility and state while locked. Membership writers should lock the same crew and technician parents before testing date overlaps. Coordinate category deactivation and diagnosis creation on the category row.
-4. Append events and return from the callback to commit. Throw to roll back all writes. Never swallow a failed statement and continue in an aborted transaction. Tests use savepoints for expected failures. On deadlock (40P01) or serialization failure (40001), retry the whole operation only with bounded retries and safe idempotency. Defer external effects until commit.
+4. Append events and return from the callback to commit. Throw on any failed operation, including a stale version or failed event insert, to roll back all related changes, status updates and history records together. Never swallow a failed statement and continue in an aborted transaction. Tests use savepoints for expected failures. On deadlock (40P01) or serialization failure (40001), retry the whole operation only with bounded retries and safe idempotency. Defer external effects until commit.
 
 ## 13. Service validation checklist
 
@@ -459,6 +536,20 @@ PostgreSQL READ COMMITTED takes a fresh snapshot per statement. Two dispatchers 
 - Derive previous status from locked data. Keep current rows and both applicable event streams consistent in one transaction. Set `updated_at` explicitly. Order events by timestamp and then history ID because transaction timestamps can tie.
 
 ## 14. Migrations and proposed seed
+
+[Migration 7](src/database/migrations/1797776587441-CorrectOutageWorkflowSchema.js) adds version checks and predecessor tracking and enforces same-outage assignment references. Before upgrading an existing six-migration database, check for inconsistent diagnoses on the intended target.
+
+```sql
+SELECT d.diagnosis_id, d.outage_id, d.crew_assignment_id, a.outage_id AS assignment_outage
+FROM outage_diagnoses d
+LEFT JOIN crew_assignments a ON a.crew_assignment_id = d.crew_assignment_id
+WHERE d.crew_assignment_id IS NOT NULL
+  AND a.outage_id IS DISTINCT FROM d.outage_id;
+```
+
+If any rows appear, stop and obtain a reviewed data correction before upgrading. The new FK rejects these rows and the default transactional migration rolls back. Migration 7 does no automatic repair. On a fresh database apply all seven in order. Check the target and pending list before running `npm run migration:run`, then confirm seven applied entries with `npm run migration:show`.
+
+**Rollback loses data.** Reverting migration 7 removes both composite FKs, the new unique constraint, checks and index, restores the original diagnosis assignment-only FK and drops all three version columns and the predecessor column. Reapplying resets versions to 1 and predecessors to NULL. It cannot reconstruct lost links or counters. Exercise rollback only in a disposable cluster, never on `gridwatch_dev`.
 
 From the repository root in PowerShell, use an existing disposable database with the server's PostgreSQL connection settings. The guard checks the actual target before running pending migrations. The scripts use [the server DataSource](src/config/data-source.js). Automatic synchronization is disabled.
 
@@ -474,12 +565,13 @@ if ($LASTEXITCODE -ne 0) { throw 'Migration failed' }
 npm.cmd run migration:show
 ```
 
-The identity/access and infrastructure migrations must precede these four files in [migration order](src/database/migrations).
+The identity/access and infrastructure migrations must precede these five files in [migration order](src/database/migrations).
 
 1. `1797668630085-CreateOutageCoreTables.js`
 2. `1797669487799-CreateTechnicianAndCrewTables.js`
 3. `1797670200183-CreateCrewAssignmentTables.js`
 4. `1797670969187-CreateOutageDiagnosisTables.js`
+5. `1797776587441-CorrectOutageWorkflowSchema.js`
 
 **Starter categories await team confirmation before development database seeding.** The proposed command is `npm.cmd run seed:root-causes`. It writes to the configured database and has no disposable-target guard. Keep it out of normal setup until confirmed. The diagnosis suite exercises the seeder inside a rolled-back transaction.
 
@@ -487,20 +579,42 @@ The [seeder](src/database/seeds/root-cause-categories.seed.js) proposes Equipmen
 
 ## 15. Database verification
 
-After migration setup, run from `server` in PowerShell.
+Run from `server` with Node.js 24.11+ and the server dependencies installed. Use a dedicated local PostgreSQL test environment. Never point destructive tests at a development or shared database.
 
-```powershell
-$env:DB_NAME = 'gridwatch_migration_test'
-npm.cmd run test:database
-# Optional focused run
-node --test --test-concurrency=1 test/diagnosis.database.test.js
+```sh
+# Standalone workflow suite creates its own cluster
+node --test test/workflow.database.test.js
+
+# Requires all seven migrations on gridwatch_migration_test for the existing suites
+npm run test:database
+
+# Full backend regression run, including workflow tests
+node --test --test-concurrency=1 "test/*.test.js"
 ```
 
-The Phase 4 run reported **145 passed, 0 failed, 0 skipped** across [identity, infrastructure, outage, crew, assignment and diagnosis](test) files. This is a historical result. The suites check the connected database before writes, use transaction-scoped fixtures and recover expected SQLSTATE errors with savepoints. Rollback does not reset identity sequences. Coverage includes identity protection, foreign keys, uniqueness, value checks, repeated seeding, coordinated writes and rollback. It does not certify workflow authorization or concurrent dispatch safety.
+The six original integrity suites use the configured PostgreSQL host and a pre-migrated `gridwatch_migration_test`. They verify the database name and use transaction-scoped fixtures. Identity sequences can advance after rollback. Run suites sequentially, with no other writers. The full backend run also includes authentication, permissions, session and provisioning tests.
+
+The [workflow suite](test/workflow.database.test.js) uses a [temporary cluster](test/helpers/isolated-postgres.js) even when invoked by `test:database`. Install matching PostgreSQL server utilities (`initdb` and `pg_ctl` on PATH, PostgreSQL 18 tested). Use a non-root account allowed to launch processes, write private temporary files and bind an available IPv4 loopback port. Client libraries alone are insufficient. The helper checks the actual data directory before creating its database. The suite verifies the database name and port before migration work. Keep rollback tests inside that cluster.
+
+**Portability and cleanup.** The port probe releases its socket before startup, so a competing process can claim the port. Restricted Windows environments can block PostgreSQL startup. On Unix, check socket-directory permissions as well. The helper allows 60 seconds for `initdb`, requests a 30-second wait for each start and stop with a 40-second process timeout, and attempts fast shutdown before removing its generated directory. A failed stop or interrupted process can leave a server, logs and temporary password file behind. Verify the exact `gridwatch-test-*` directory and server state before manual cleanup. Never remove a live data directory.
+
+**Reported Phase 5 results:** 175 existing tests plus 37 workflow tests, **212 passed, 0 failed, 0 skipped** across separate runs. The workflow count includes the parent test. The expected foreign-key failure exercises transactional rollback on inconsistent legacy data. Coverage includes populated upgrade, revert, reapplication, schema alignment and competing conditional writers on all three tables. Service authorization and concurrent dispatch policy still need separate testing.
 
 ## 16. Limitations and pending dependencies
 
-- Confirm the workflow matrix, conflict policy, permissions, public reference format, business timezone and evidence requirements before implementing production writes.
+**Awaiting team approval.** These decisions remain open. Migration 7 does not settle them.
+
+- Whether an outage may have multiple active crews.
+- Whether duplicate active assignments of the same crew are allowed.
+- Whether repair activities need separate history storage.
+- How to retain complete restoration submission and approval history.
+- Approval of the proposed root-cause categories.
+- The final outage reference generation format.
+- Audit storage and ownership coordination with Abdullah.
+
+### Other integration limits
+
+- Confirm remaining transitions, permissions, business timezone and evidence requirements before implementing production writes.
 - Current restoration fields store one set of values. Repeated approvals can overwrite earlier details. Status history alone is insufficient for independent evidence or approval versions. Agree on retention and new tables before extending this model.
 - Review generated migrations for `GENERATED ALWAYS AS IDENTITY`. The existing migrations specify it explicitly even where TypeORM metadata loses the ALWAYS option.
 - Material consumption, inventory, work-order integration, notifications, SLA tracking, safety permits, shifts and handover tables remain pending. No such dependencies are assumed by the examples.
