@@ -53,7 +53,7 @@ function Members({ members }) {
   );
 }
 
-export default function CrewDetails({ crew, trigger, onClose }) {
+export default function CrewDetails({ crew, trigger, onClose, loading, error }) {
   const code = crew.crew_code ?? 'Unavailable';
   const name = crew.crew_name ?? 'Unavailable';
   const status = <CrewStatus active={crew.is_active} />;
@@ -64,6 +64,7 @@ export default function CrewDetails({ crew, trigger, onClose }) {
         <div><h2 id="crew-details">Crew Details</h2><p>Information about the selected field crew.</p></div>
         <button type="button" aria-label="Close dialog" onClick={onClose}><Icon name="close" /></button>
       </div>
+      {error && <p role="alert">{error}</p>}
       <div className="crew-banner crew-identity theme-surface">
         <Icon name="Field Crews" />
         <div><strong>{code}</strong><p>{name}</p></div>
@@ -82,9 +83,9 @@ export default function CrewDetails({ crew, trigger, onClose }) {
         ))}
       </dl>
       <h3><Icon name="crown" />Crew Leadership</h3>
-      <Leadership crew={crew} />
+      {loading ? <p role="status">Loading crew details...</p> : error ? null : <Leadership crew={crew} />}
       <h3><Icon name="Field Crews" />Crew Members{crew.memberCount != null && ' (' + crew.memberCount + ')'}</h3>
-      <Members members={crew.members} />
+      {loading ? <p role="status">Loading crew members...</p> : error ? null : <Members members={crew.members} />}
       <footer><button type="button" onClick={onClose}>Close</button></footer>
     </Modal>
   );
