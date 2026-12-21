@@ -179,3 +179,10 @@ test('background revalidation discards a session rejected by the server', async 
   assert.equal(session.getSnapshot().status, 'anonymous');
   assert.match(session.getSnapshot().error, /expired/);
 });
+
+test('administration requires an explicit users.read grant for return navigation', () => {
+  assert.equal(destination('/administration', user), '/dashboard');
+  const granted = { ...user, permissions: ['users.read'] };
+  assert.equal(destination('/administration', granted), '/dashboard');
+  assert.equal(destination('/administration', { ...granted, role: { role_name: 'Administrator' } }), '/administration');
+});

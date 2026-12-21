@@ -37,12 +37,14 @@ function loginError(error) {
 }
 
 export const routePermissions = Object.freeze({
+  '/administration': 'users.read',
   '/assets': 'assets.read',
   '/outages': 'outages.read',
   '/service-areas': 'service_areas.read',
 });
 
 export function hasPermission(user, permission) {
+  if (permission === 'users.read' && user?.role?.role_name !== 'Administrator') return false;
   return !!user && user.permissions.includes(permission);
 }
 

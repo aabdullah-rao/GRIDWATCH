@@ -120,6 +120,75 @@ test('browser authentication against real Express and PostgreSQL', async t => {
         });
       }
 
+      await t.test('employee management from the Administrator dashboard', async () => {
+        const context = await browser.newContext();
+        try {
+          const page = await context.newPage();
+          page.setDefaultTimeout(10000);
+          await page.goto(origin + '/login');
+          await signIn(page, users[0].email, password);
+          await page.getByRole('link', { name: 'Administration', exact: true }).click();
+          await page.waitForURL('**/administration');
+          const dialog = page.getByRole('dialog');
+          const button = name => page.getByRole('button', { name, exact: true });
+          const field = name => dialog.getByLabel(name, { exact: true });
+          const row = page.getByRole('row').filter({ hasText: 'managed@example.test' });
+          async function fillEmployee() {
+            await button('Add Employee').click();
+            await field('Full name').fill('Managed Employee');
+            await field('Email address').fill('managed@example.test');
+            await field('Employee number').fill('STAFF-99');
+            await field('Phone').fill('12345');
+            await field('Employee role').selectOption({ label: 'Dispatcher' });
+            assert.equal(await field('Employee role').getByRole('option', { name: 'Administrator' }).count(), 0);
+            await field('Initial password').fill(password);
+          }
+          await fillEmployee();
+          await field('Initial password').fill('short');
+          await button('Create employee').click();
+          await dialog.getByRole('alert').waitFor();
+          await field('Initial password').fill(password);
+          await button('Create employee').click();
+          await row.waitFor();
+          await fillEmployee();
+          await button('Create employee').click();
+          await dialog.getByText(/already in use/).waitFor();
+          await button('Cancel').click();
+          await page.getByLabel('Search employees').fill('STAFF-99');
+          await page.getByText(/^1 employee /).waitFor();
+          await button('View Managed Employee').click();
+          await dialog.getByText('12345').waitFor();
+          await button('Edit employee').click();
+          await field('Full name').fill('Updated Employee');
+          await field('Employee role').selectOption({ label: 'Supervisor' });
+          await field('Account status').selectOption('inactive');
+          await button('Save changes').click();
+          await row.getByText('Inactive', { exact: true }).waitFor();
+          await row.getByText('Supervisor', { exact: true }).waitFor();
+          await page.getByLabel('Filter by status').selectOption('active');
+          await page.getByText('No matching employees').waitFor();
+          await page.getByLabel('Filter by status').selectOption('inactive');
+          await page.getByLabel('Filter by role').selectOption({ label: 'Supervisor' });
+          await button('View Updated Employee').click();
+          await button('Edit employee').click();
+          await field('Account status').selectOption('active');
+          await button('Save changes').click();
+          await page.getByText('No matching employees').waitFor();
+          await page.getByLabel('Filter by status').selectOption('active');
+          await row.getByText('Active', { exact: true }).waitFor();
+          await button('Sign out').click();
+          await page.waitForURL('**/login');
+          await signIn(page, 'managed@example.test', password);
+          await page.waitForURL('**/dashboard');
+          assert.equal(await page.getByRole('link', { name: 'Administration' }).count(), 0);
+          await page.goto(origin + '/administration');
+          await page.getByRole('heading', { name: 'Access denied' }).waitFor();
+          const status = await page.evaluate(async url => (await fetch(url, { credentials: 'include' })).status,
+            api + '/users');
+          assert.equal(status, 403);
+        } finally { await context.close(); }
+      });
+
       await t.test('disabled account loses an existing session', async () => {
         const user = users[2];
         const context = await browser.newContext();

@@ -31,7 +31,7 @@ const navigationGroups = [
   },
   {
     title: 'System',
-    items: [{ label: 'Administration' }],
+    items: [{ label: 'Administration', to: '/administration' }],
   },
 ];
 

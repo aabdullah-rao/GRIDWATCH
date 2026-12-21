@@ -1,3 +1,4 @@
+import Administration from '../pages/Administration.jsx';
 import Assets from '../pages/Assets.jsx';
 import Outages from '../pages/Outages.jsx';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
@@ -16,6 +17,9 @@ export default function AppRouter() {
         <Route element={<RequireSession />}>
           <Route path="/" element={<AppLayout />}>
             <Route index element={<Navigate to="/dashboard" replace />} />
+            <Route path="administration" element={
+              <RequirePermission permission={routePermissions['/administration']}><Administration /></RequirePermission>
+            } />
             <Route path="dashboard" element={<Dashboard />} />
             <Route path="assets" element={<RequirePermission permission={routePermissions["/assets"]}><Assets /></RequirePermission>} />
             <Route path="outages" element={<RequirePermission permission={routePermissions["/outages"]}><Outages /></RequirePermission>} />

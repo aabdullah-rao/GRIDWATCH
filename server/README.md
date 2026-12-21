@@ -564,3 +564,46 @@ From server, run `node --test --test-concurrency=1 "test/*.test.js"` with the
 migrated gridwatch_migration_test database. The provisioning tests exercise the
 service inside rolled-back transactions and simulate terminal input separately.
 They never invoke the development bootstrap command.
+
+## Employee directory and access management
+
+Open **Administration** at `/administration` with an Administrator session and
+`users.read`. The directory uses the existing cookie, trusted request headers
+and API client. The server checks the current database role and permissions.
+The UI hides unavailable actions. No permission grants or migrations are needed.
+
+| Endpoint | Administrator permissions | Result |
+| --- | --- | --- |
+| GET /api/users | users.read | data.users, data.roles and top-level meta |
+| GET /api/users/:id | users.read | data.user with a revision |
+| POST /api/users | users.create and users.assign_role | Existing provisioning contract above |
+| PATCH /api/users/:id | users.read plus users.update for profile/status and users.assign_role for role changes | Updated data.user |
+
+Query parameters are `search` (literal case-insensitive name, email or employee
+number), exact `role`, `status` (active, inactive, locked), `page` (1 to 1000000)
+and `limit` (1 to 100). Defaults are page 1 and 20 rows. Results exclude
+archived users and sort by name then ID. IDs remain decimal strings.
+
+Send only changed fields plus the latest opaque string `revision` from GET.
+For example, a combined PATCH can contain
+`{"revision":"1234","phone":null,"role_name":"Supervisor","is_active":true}`.
+Use null to clear phone or employee_no. Names and case-sensitive emails are
+trimmed. Status changes keep is_active and account_status consistent.
+Administrator accounts are read-only here. Locked accounts cannot be unlocked.
+Only the five existing employee roles are assignable. Assigning Field Technician
+does not create a technician profile, employment record or crew membership.
+
+The update locks the acting account and grants, then the employee row.
+PostgreSQL xmin is a short-lived conflict token. Any intervening update,
+including a login, may require reopening the record. Expect 400 for invalid
+input, 401 for failed authentication, 403 for denied actions, 404 for missing
+or archived users and 409 for stale edits, locked status changes or duplicates.
+Existing sessions recheck the account on each request. Deactivation does
+not permanently revoke a copied token if the account is reactivated before expiry.
+
+Creation retains its existing audit behavior. Changes emit only action, actor ID,
+target ID and timestamp after commit. A trusted startup integration may supply
+`app.locals.employeeAudit(manager, event)` for users.update and users.assign_role.
+It must persist on that transaction and return true. A failure rolls back all
+changes. With AUDIT_REQUIRED=true, an absent update writer returns 503.
+No proposed audit schema is activated.
