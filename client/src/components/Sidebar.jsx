@@ -1,3 +1,4 @@
+import ThemeArtwork from './ThemeArtwork.jsx';
 import Brand from './Brand.jsx';
 import Icon from './Icon.jsx';
 import { NavLink } from 'react-router';
@@ -11,7 +12,7 @@ const navigationGroups = [
     title: 'Operations',
     items: [
       { label: 'Outages', to: '/outages' },
-      { label: 'Field Crews' },
+      { label: 'Field Crews', to: '/field-crews' },
       { label: 'Work Orders' },
     ],
   },
@@ -75,6 +76,7 @@ export default function Sidebar({ isMobileOpen = false, onClose }) {
           </section>
         ))}
       </nav>
+      <ThemeArtwork className="sidebar__art" />
     </aside>
   );
 }

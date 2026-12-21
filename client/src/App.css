@@ -96,6 +96,20 @@
 }
 
 .sidebar--mobile-open { display: block; }
+.sidebar__art {
+  position: relative;
+  pointer-events: none;
+  height: 10rem;
+  mask-image: linear-gradient(transparent, black 35%);
+}
+.sidebar__art img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: right bottom;
+}
 .sidebar__header { justify-content: space-between; }
 
 .brand {
@@ -185,7 +199,8 @@
   }
 
   .sidebar {
-    display: block;
+    display: flex;
+    flex-direction: column;
     grid-area: 1 / 1 / 3 / 2;
     position: sticky;
     top: 0;
@@ -193,6 +208,9 @@
     overflow-y: auto;
     border-radius: 0 1.6rem 1.6rem 0;
   }
+  /* Scroll short sidebars instead of compressing the brand or navigation. */
+  .sidebar__header, .sidebar__nav { flex: none; }
+  .sidebar__art { flex: 1 0 7rem; max-height: 13rem; margin-top: auto; }
 
   .sidebar__header { justify-content: center; padding: 1.6rem .5rem 2rem; }
   .sidebar .brand { flex-direction: column; font-size: 1.6rem; }

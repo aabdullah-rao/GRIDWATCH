@@ -1,3 +1,4 @@
+import FieldCrews from '../pages/FieldCrews.jsx';
 import Assets from '../pages/Assets.jsx';
 import Outages from '../pages/Outages.jsx';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
@@ -14,6 +15,7 @@ export default function AppRouter() {
         <Route path="/" element={<AppLayout />}>
           <Route index element={<Navigate to="/dashboard" replace />} />
           <Route path="dashboard" element={<Dashboard />} />
+          <Route path="field-crews" element={<FieldCrews />} />
           <Route path="assets" element={<Assets />} />
           <Route path="outages" element={<Outages />} />
           <Route path="service-areas" element={<ServiceAreas />} />
