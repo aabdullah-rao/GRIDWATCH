@@ -82,7 +82,7 @@ const repairFields = ['repair_activity', 'repair_started_at', 'repair_completed_
 // Only return permitted diagnosis and repair values, never raw technician records.
 export const getDiagnosisHistoryController = ({
   isValidId = validBigIntId, isValidAssignmentId = validBigIntId,
-  authorizeDiagnosisHistory, readDiagnosisHistory,
+  authorizeDiagnosisHistory, readDiagnosisHistory, historyMeta,
 }) => readController(async (req, res) => {
   const { outageId, assignmentId } = req.params ?? {};
   if (!(await validPathId(outageId, isValidId))) {
@@ -126,6 +126,7 @@ export const getDiagnosisHistoryController = ({
   if (hadEntries && !data.length) return reject(res, 403, 'Access denied.');
   return res.status(200).json({
     success: true, message: 'Diagnosis and repair history retrieved.', data,
+    ...(historyMeta ? { meta: historyMeta() } : {}),
   });
 });
 

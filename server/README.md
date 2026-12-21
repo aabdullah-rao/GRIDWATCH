@@ -696,6 +696,40 @@ checking coverage. Each attempt change, applicable status history and audit
 event commit together. Audit targets are assignment IDs except for queueing,
 which targets the outage. Reasons stay out of the audit log.
 
+## Technician field work
+
+Open an outage as an active Field Technician. The outage must be listed in
+OUTAGE_SCOPES for that user, with an Accepted assignment to their current
+active crew. This uses effective Karachi membership dates and active employment.
+Leadership is required for acceptance, not subsequent field work. All operations
+require outages.read and assignments.read. Field work uses the following paths
+relative to /api/outages/:outageId/crew-assignments/:assignmentId.
+
+| Method and path | Grant | Request |
+| --- | --- | --- |
+| GET /diagnoses | outages.diagnose | History and active root causes |
+| POST /start-response | outages.diagnose | {} from Crew Assigned |
+| POST /diagnoses | outages.diagnose | fault_category and diagnosis_details, optional root_cause_category_id, arrived_at and diagnosed_at |
+| PATCH /diagnoses/:diagnosisId/root-cause | outages.diagnose | root_cause_category_id |
+| POST /diagnoses/:diagnosisId/start-repair | outages.repair | {} from Response In Progress |
+| POST /diagnoses/:diagnosisId/repair-activities | outages.repair | repair_activity during Repair In Progress |
+
+GET returns chronological data. meta.records supplies matching diagnosis_id
+and version entries in the same order. meta.categories lists active choices.
+No category seeding runs automatically. IDs are decimal strings. Use the
+trusted JSON headers and send meta.revision as quoted If-Match, e.g. "3.2".
+For an individual diagnosis append its version inside the quotes, e.g.
+"3.2.1". Reload after writes or HTTP 409.
+
+Record findings and select categories during Response In Progress. Starting
+repair requires a linked diagnosis. Additional activity text is appended with
+a server timestamp to the existing repair_activity column. Each append has
+a separate audit event, but the text is a cumulative record without individual
+activity IDs. Optional repair_started_at cannot change an existing start.
+Optional repair_completed_at closes that diagnosis to further activity.
+Supply timestamps with explicit offsets. Field work does not change restoration
+or approval states.
+
 ## Field crew directory
 
 The read-only crew directory is available to authenticated users with

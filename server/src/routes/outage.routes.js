@@ -1,3 +1,4 @@
+import { mountFieldWork } from './field-work.routes.js';
 import { mountAssignments } from './crew-assignment.routes.js';
 import { workflow as workflowAdapters } from '../services/outage-workflow.service.js';
 import {
@@ -52,6 +53,7 @@ export function createOutageRouter({ visibleIds, disclosure, writeAudit, workflo
   if (typeof auditWriter === 'function') {
     if (workflow) {
       mountWorkflow(router, dataSource, auditWriter);
+      mountFieldWork(router, outageGuards, dataSource, auditWriter);
       mountAssignments(router, outageGuards, dataSource, auditWriter);
     }
     const persist = createPersistOutage(authorizeRegistration, dataSource, auditWriter);

@@ -244,3 +244,10 @@ body:has(.outage-dialog[open]) { overflow: hidden; }
 .outage-actions form { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem; margin-bottom: 1rem; }
 .outage-actions label { display: grid; gap: .35rem; flex: 1 1 10rem; min-width: 0; }
 .outage-actions select { width: 100%; min-width: 0; }
+
+.field-work article { border-top: 1px solid var(--field-edge); padding-block: 1rem; }
+.field-work time { display: block; font-size: .85rem; color: var(--text-secondary); }
+.field-work p { white-space: pre-wrap; overflow-wrap: anywhere; padding-block: .35rem; }
+.field-work form { margin-block: .75rem; }
+.field-work label:has(textarea) { flex-basis: 100%; }
+.field-work :is(input, textarea) { min-width: 0; width: 100%; }

@@ -1,3 +1,4 @@
+import FieldWork from './FieldWork.jsx';
 import CrewAssignments from './CrewAssignments.jsx';
 import OutageActions from './OutageActions.jsx';
 import { useState, useEffect } from 'react';
@@ -73,6 +74,11 @@ export function OutageDetailsDialog({ outage: { outage_id }, user, onSaved, ...p
         pending={pending} setPending={setPending} />}
       {result.panel && <CrewAssignments user={user} panel={result.panel} events={result.changes}
         pending={pending} setPending={setPending} onSaved={onSaved} />}
+      {technician && user.permissions.includes('outages.diagnose') && result.panel?.attempts
+        .filter(a => a.assignment_status === 'Accepted').map(attempt => (
+          <FieldWork key={attempt.crew_assignment_id} user={user} attempt={attempt} outageId={outage_id}
+            pending={pending} setPending={setPending} onSaved={onSaved} />
+        ))}
       {owner && <section className="outage-history">
         <h3>Status history</h3>
         {result.events.length ? <ol>
