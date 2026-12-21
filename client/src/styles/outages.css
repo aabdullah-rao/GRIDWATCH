@@ -234,3 +234,7 @@ body:has(.outage-dialog[open]) { overflow: hidden; }
   .outage-dialog footer { flex-wrap: wrap; gap: .65rem; }
   .outage-dialog footer button { flex: auto; }
 }
+
+.outage-history, .outage-dialog [role="alert"] { padding: 0 var(--pad) 1rem; }
+.outage-history li { padding-block: .5rem; border-top: 1px solid var(--field-edge); }
+.outage-history time { display: block; color: var(--text-secondary); font-size: .9rem; }

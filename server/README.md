@@ -607,6 +607,17 @@ outage registration events are written to `audit_logs` on the same transaction
 as the business change; an audit failure rolls back that change. Apply the
 `1797897600000-CreateAuditLogs.js` migration before enabling this setting.
 
+## Outage directory
+
+Registration always requires the audit migration, even when employee auditing is
+disabled. POST /api/outages creates a New outage with an initial history event
+and audit entry in a single transaction. Use the authenticated session, trusted
+Origin, JSON and the X-GridWatch-Request header set to 1. Registration requires
+outages.create. GET /api/outages, GET /api/outages/:outageId and
+GET /api/outages/:outageId/status-history require outages.read. Only Consumer-Service
+Agents can use this directory, limited to their own unarchived reports. The list
+supports reference search, type, priority, severity, current status and pagination.
+
 ## Field crew directory
 
 The read-only crew directory is available to authenticated users with

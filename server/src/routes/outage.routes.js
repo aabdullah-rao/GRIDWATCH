@@ -38,7 +38,7 @@ export function outageGuards(operation) {
   ];
 }
 
-// Intentionally unmounted. Supply only approved policies and a transactional audit writer.
+// Supply only approved policies and a transactional audit writer.
 export function createOutageRouter({ visibleIds, disclosure, writeAudit, dataSource = db } = {}) {
   const auditWriter = env.AUDIT_REQUIRED ? persistAudit : writeAudit;
   const router = express.Router();

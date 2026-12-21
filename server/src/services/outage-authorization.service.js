@@ -54,3 +54,22 @@ export function ownerOverview(actor, visibleIds, id) {
     },
   };
 }
+
+// Called inside the overview snapshot after checking the agent's current grant.
+export async function reportedOutages(manager, userId, id) {
+  const rows = await manager.getRepository(Outage).find({
+    select: { outage_id: true },
+    where: { reported_by: userId, archived_at: IsNull(), ...(id === undefined ? {} : { outage_id: id }) },
+  });
+  return rows.map(row => row.outage_id);
+}
+
+// historyAccess verifies the owner in this same snapshot. Only status transitions
+// and timestamps are projected by the existing status history adapter.
+export async function reportedStatusHistory(manager, { outageId, section }) {
+  if (section !== 'status-history' || !isValidId(outageId)) return null;
+  const events = await manager.find('OutageStatusHistory', {
+    select: { outage_status_history_id: true }, where: { outage_id: outageId },
+  });
+  return { complete: true, outageId, section, historyIds: events.map(row => row.outage_status_history_id) };
+}

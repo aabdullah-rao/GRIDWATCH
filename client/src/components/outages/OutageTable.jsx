@@ -79,8 +79,7 @@ export default function OutageTable({ result, query, onChange, onView }) {
             <tr><td colSpan={7}>
               <div className="outage-notice" role="status">
                 <Icon name="Outages" />
-                <strong>{result ? 'No matching outages' : 'Outage integration pending'}</strong>
-                {!result && <p>Records, search results and filters will be available once the backend is connected.</p>}
+                <strong>{result ? 'No matching outages' : 'Loading outages...'}</strong>
               </div>
             </td></tr>
           )}
