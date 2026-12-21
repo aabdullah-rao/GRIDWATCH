@@ -4,16 +4,20 @@ import Icon from '../components/Icon.jsx';
 import ThemeArtwork from '../components/ThemeArtwork.jsx';
 import ThemeToggle from '../components/ThemeToggle.jsx';
 import '../styles/login.css';
+import { useAuth } from '../auth/AuthContext.js';
 
 function LoginForm() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [visible, setVisible] = useState(false);
   const [errors, setErrors] = useState({});
-  const [pending, setPending] = useState(false);
+  const { login, busy, error, clearError } = useAuth();
+  const pending = busy === 'login';
 
   function handleSubmit(event) {
     event.preventDefault();
+    if (pending) return;
+    clearError();
     const fields = event.currentTarget.elements;
     const issues = {};
     if (!email.trim()) issues.email = 'Enter your email address.';
@@ -23,7 +27,7 @@ function LoginForm() {
     setErrors(issues);
     const firstError = Object.keys(issues)[0];
     if (firstError) fields[firstError].focus();
-    setPending(!firstError);
+    else void login(email.trim(), password);
   }
 
   function handleChange(event) {
@@ -31,7 +35,7 @@ function LoginForm() {
     if (name === 'email') setEmail(value);
     else setPassword(value);
     setErrors(current => ({ ...current, [name]: undefined }));
-    setPending(false);
+    clearError();
   }
 
   return (
@@ -43,7 +47,7 @@ function LoginForm() {
       <div className="login-field">
         <Icon name="mail" />
         <input id="email" name="email" type="email" autoComplete="username"
-          placeholder="Enter your email address" required value={email} onChange={handleChange}
+          placeholder="Enter your email address" required disabled={pending} value={email} onChange={handleChange}
           aria-invalid={!!errors.email} aria-describedby={errors.email ? 'email-error' : undefined} />
       </div>
       {errors.email && <p id="email-error" role="alert">{errors.email}</p>}
@@ -53,7 +57,7 @@ function LoginForm() {
         <Icon name="lock" />
         <input id="password" name="password" type={visible ? 'text' : 'password'}
           autoComplete="current-password" placeholder="Enter your password"
-          required value={password} onChange={handleChange}
+          required disabled={pending} value={password} onChange={handleChange}
           aria-invalid={!!errors.password} aria-describedby={errors.password ? 'password-error' : undefined} />
         <button type="button" aria-label={visible ? 'Hide password' : 'Show password'}
           onClick={() => setVisible(!visible)}>
@@ -62,10 +66,11 @@ function LoginForm() {
       </div>
       {errors.password && <p id="password-error" role="alert">{errors.password}</p>}
 
-      <button className="primary-action" type="submit">Sign In <Icon name="arrow" /></button>
-      <p role="status">
-        {pending && 'Sign-in is unavailable while authentication integration is pending.'}
-      </p>
+      <button className="primary-action" type="submit" disabled={pending}>
+        {pending ? 'Signing in…' : 'Sign In'} <Icon name="arrow" />
+      </button>
+      {error && <p role="alert">{error}</p>}
+      <p role="status">{pending && 'Signing in…'}</p>
     </form>
   );
 }

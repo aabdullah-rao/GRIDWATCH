@@ -6,19 +6,25 @@ import Dashboard from '../pages/Dashboard.jsx';
 import ServiceAreas from '../pages/ServiceAreas.jsx';
 import Login from '../pages/Login.jsx';
 import NotFound from '../pages/NotFound.jsx';
+import { AnonymousOnly, RequirePermission, RequireSession } from '../auth/RouteGuards.jsx';
+import { routePermissions } from '../auth/session.js';
 
 export default function AppRouter() {
   return (
     <BrowserRouter>
       <Routes>
-        <Route path="/" element={<AppLayout />}>
-          <Route index element={<Navigate to="/dashboard" replace />} />
-          <Route path="dashboard" element={<Dashboard />} />
-          <Route path="assets" element={<Assets />} />
-          <Route path="outages" element={<Outages />} />
-          <Route path="service-areas" element={<ServiceAreas />} />
+        <Route element={<RequireSession />}>
+          <Route path="/" element={<AppLayout />}>
+            <Route index element={<Navigate to="/dashboard" replace />} />
+            <Route path="dashboard" element={<Dashboard />} />
+            <Route path="assets" element={<RequirePermission permission={routePermissions["/assets"]}><Assets /></RequirePermission>} />
+            <Route path="outages" element={<RequirePermission permission={routePermissions["/outages"]}><Outages /></RequirePermission>} />
+            <Route path="service-areas" element={<RequirePermission permission={routePermissions["/service-areas"]}><ServiceAreas /></RequirePermission>} />
+          </Route>
         </Route>
-        <Route path="/login" element={<Login />} />
+        <Route element={<AnonymousOnly />}>
+          <Route path="/login" element={<Login />} />
+        </Route>
         <Route path="*" element={<NotFound />} />
       </Routes>
     </BrowserRouter>

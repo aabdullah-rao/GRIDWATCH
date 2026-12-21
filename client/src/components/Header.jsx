@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import Icon from './Icon.jsx';
 import ThemeToggle from './ThemeToggle.jsx';
+import { useAuth } from '../auth/AuthContext.js';
 
 
 function LocalTime() {
@@ -27,6 +28,7 @@ export default function Header({
   onMenuToggle,
   menuButtonRef,
 }) {
+  const { user, busy, error, logout } = useAuth();
   return (
     <header className="header">
       <button
@@ -43,6 +45,16 @@ export default function Header({
       <h1 className="header__title">{title}</h1>
       <LocalTime />
       <ThemeToggle />
+      <div className="header__account">
+        <div className="header__identity">
+          <strong>{user.full_name}</strong>
+          <span>{user.role.role_name}</span>
+        </div>
+        <button type="button" className="header__sign-out" disabled={busy === 'logout'} onClick={logout}>
+          {busy === 'logout' ? 'Signing out…' : 'Sign out'}
+        </button>
+      </div>
+      {error && <p className="header__auth-error" role="alert">{error}</p>}
     </header>
   );
 }

@@ -1,6 +1,8 @@
 import Brand from './Brand.jsx';
 import Icon from './Icon.jsx';
 import { NavLink } from 'react-router';
+import { useAuth } from '../auth/AuthContext.js';
+import { hasPermission, routePermissions } from '../auth/session.js';
 
 const navigationGroups = [
   {
@@ -34,6 +36,9 @@ const navigationGroups = [
 ];
 
 export default function Sidebar({ isMobileOpen = false, onClose }) {
+  const { user } = useAuth();
+  const visibleGroups = navigationGroups.map(group => ({ ...group, items: group.items.filter(({ to }) =>
+    !routePermissions[to] || hasPermission(user, routePermissions[to])) })).filter(group => group.items.length);
   return (
     <aside
       id="sidebar"
@@ -49,7 +54,7 @@ export default function Sidebar({ isMobileOpen = false, onClose }) {
       </div>
 
       <nav className="sidebar__nav" aria-label="Main navigation">
-        {navigationGroups.map(({ title, items }) => (
+        {visibleGroups.map(({ title, items }) => (
           <section className="sidebar__group" key={title}>
             <h2 className="sidebar__heading">{title}</h2>
             <ul className="sidebar__list">
