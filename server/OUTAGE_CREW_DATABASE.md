@@ -589,7 +589,7 @@ node --test test/workflow.database.test.js
 npm run test:database
 
 # Full backend regression run, including workflow tests
-node --test --test-concurrency=1 "test/*.test.js"
+node --test --test-concurrency=1 "test/*.test.js" "tests/*.test.js"
 ```
 
 The six original integrity suites use the configured PostgreSQL host and a pre-migrated `gridwatch_migration_test`. They verify the database name and use transaction-scoped fixtures. Identity sequences can advance after rollback. Run suites sequentially, with no other writers. The full backend run also includes authentication, permissions, session and provisioning tests.
@@ -598,7 +598,7 @@ The [workflow suite](test/workflow.database.test.js) uses a [temporary cluster](
 
 **Portability and cleanup.** The port probe releases its socket before startup, so a competing process can claim the port. Restricted Windows environments can block PostgreSQL startup. On Unix, check socket-directory permissions as well. The helper allows 60 seconds for `initdb`, requests a 30-second wait for each start and stop with a 40-second process timeout, and attempts fast shutdown before removing its generated directory. A failed stop or interrupted process can leave a server, logs and temporary password file behind. Verify the exact `gridwatch-test-*` directory and server state before manual cleanup. Never remove a live data directory.
 
-**Reported Phase 5 results:** 175 existing tests plus 37 workflow tests, **212 passed, 0 failed, 0 skipped** across separate runs. The workflow count includes the parent test. The expected foreign-key failure exercises transactional rollback on inconsistent legacy data. Coverage includes populated upgrade, revert, reapplication, schema alignment and competing conditional writers on all three tables. Service authorization and concurrent dispatch policy still need separate testing.
+The final combined regression run reported **652 passed, 0 failed, 0 skipped**. The original 212 tests comprised 175 existing backend tests and 37 Phase 5 workflow tests. The merge added 440 outage tests. The workflow count includes the parent test. The expected foreign-key failure exercises transactional rollback on inconsistent legacy data. Coverage includes populated upgrade, revert, reapplication, schema alignment and competing conditional writers on all three tables. Service authorization and concurrent dispatch policy still need separate testing.
 
 ## 16. Limitations and pending dependencies
 
