@@ -8,6 +8,7 @@ import authRoutes from './routes/auth.routes.js';
 import userRoutes from './routes/user.routes.js';
 import serviceAreaRoutes from './routes/service-area.routes.js';
 import infrastructureLookups from './routes/infrastructure-lookup.routes.js';
+import crewRoutes from './routes/crew.routes.js';
 import healthRoutes from './routes/health.routes.js';
 import notFound from './middleware/notFound.middleware.js';
 import errorHandler from './middleware/error.middleware.js';
@@ -33,6 +34,7 @@ app.use(morgan(':method :status :response-time ms'));
 app.use('/api/auth', authRoutes);
 app.use('/api/users', userRoutes);
 app.use('/api/service-areas', serviceAreaRoutes);
+app.use('/api/crews', crewRoutes);
 app.use('/api', infrastructureLookups);
 
 app.use(express.json({ limit: '10mb' }));
