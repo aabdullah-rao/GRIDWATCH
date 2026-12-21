@@ -2,13 +2,16 @@ import {
   prepareCrewAssignment, prepareCrewAcceptance, prepareCrewRejection,
 } from '../services/crew-assignment.service.js';
 import { prepareStatusChange } from '../services/outage-status.service.js';
-import { getUserId, reject, validOutageId, historyController } from './controller-helpers.js';
+import { getUserId, reject, validOutageId, validBigIntId, historyController } from './controller-helpers.js';
 
 // Assignment history excludes actors and reasons, including for rejected crews.
 export const getCrewAssignmentHistoryController = ({
-  isValidId, authorizeAssignmentHistory, readAssignmentHistory,
+  isValidId = validBigIntId, authorizeAssignmentHistory, readAssignmentHistory,
 }) => historyController(
-  { isValidId, authorizeHistory: authorizeAssignmentHistory, readHistory: readAssignmentHistory },
+  {
+    isValidId, authorizeHistory: authorizeAssignmentHistory,
+    readHistory: readAssignmentHistory, requireVisibleHistory: true,
+  },
   ['assignmentId', 'previousId', 'from_status', 'to_status', 'acted_at'],
   'Assignment history retrieved.'
 );

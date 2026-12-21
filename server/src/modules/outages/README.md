@@ -962,51 +962,64 @@ database before production use.
 
 ## Retrieve crew assignment history
 
-Proposed `GET /api/outages/:outageId/crew-assignments/history` reads all
-visible assignment events for one outage.
-The outage ID is the only path parameter. Example authenticated request
-with an illustrative ID (protected route wiring pending)
+The controller and [read-only adapter](persistence/crew-assignment-history.js)
+return individual events across visible attempts. No production route is mounted.
+Use the internal decimal-string outage ID without a body or query parameters.
 
 ```http
-GET /api/outages/21/crew-assignments/history HTTP/1.1
-Host: localhost
+GET /api/outages/21/crew-assignments/history
 ```
 
-Example 200 showing an earlier assignment, its rejection, a replacement
-and acceptance. These entries illustrate the response shape without
-guaranteeing order.
+Example HTTP 200 with two distinct attempts
 
 ```json
 {
   "success": true,
   "message": "Assignment history retrieved.",
   "data": [
-    {"assignmentId":"8","to_status":"Pending"},
-    {"assignmentId":"8","from_status":"Pending","to_status":"Rejected"},
-    {"assignmentId":"9","previousId":"8","to_status":"Pending"},
-    {"assignmentId":"9","from_status":"Pending","to_status":"Accepted"}
+    {"assignmentId":"8","from_status":null,"to_status":"Pending","acted_at":"2026-12-17T08:00:00.000Z"},
+    {"assignmentId":"8","from_status":"Pending","to_status":"Rejected","acted_at":"2026-12-17T08:10:00.000Z"},
+    {"assignmentId":"9","from_status":null,"to_status":"Pending","acted_at":"2026-12-17T08:10:00.000Z"},
+    {"assignmentId":"9","from_status":"Pending","to_status":"Accepted","acted_at":"2026-12-17T08:15:00.000Z"}
   ]
 }
 ```
 
-1. Require a verified user (401). Reject missing or invalid outage IDs,
-   request bodies and query parameters (400).
-2. `authorizeAssignmentHistory(user, outageId)` must explicitly allow the
-   read and supply a scope and projection function (403 otherwise).
-3. `readAssignmentHistory(outageId, scope)` must verify outage existence
-   and restrict all assignments, events and replacement links to the
-   requested outage and scope. Return null for a missing outage (404)
-   and an array for an accessible outage, including an empty array when
-   there are no visible entries. Propagate failures to error middleware.
-4. `project(entries)` must remove unauthorized rows and fields, including
-   references to hidden assignments. Only string or null values for
-   `assignmentId`, `previousId`, `from_status`, `to_status` and `acted_at`
-   can appear in the response. Actor details, crew details, reasons and
-   internal fields are omitted. The handler performs no writes or sorting.
+| Source | Use |
+| --- | --- |
+| CrewAssignment.outage_id | Restrict the joined assignment to this outage |
+| AssignmentHistory.crew_assignment_id | Join to CrewAssignment and return as assignmentId, a decimal string |
+| AssignmentHistory.assignment_history_id | Internal authorization and tie-breaker only |
+| from_status, to_status | Stored statuses, including null before the initial Pending event |
+| acted_at | ISO 8601 UTC string |
 
-Confirm the route, response keys, replacement link visibility, permissions,
-ordering and pagination. The example keys are provisional API fields.
-Persistence needs verified assignment history and replacement relationships.
+Only these four response fields are prepared. No actor, technician, crew details,
+reason or internal event ID is selected. The adapter omits optional previousId
+until previous_assignment_id and its visibility policy are approved. Never
+infer replacement links from order. Per the database guide, sort by acted_at
+then assignment_history_id. Ascending direction is provisional. No pagination.
+
+1. Require verified identity (401) and valid input (400).
+   `authorizeAssignmentHistory(user, outageId)` must explicitly grant a trusted
+   scope and projection (403 otherwise). Never take scope from the client.
+2. Inject `createReadAssignmentHistory(resolveOutageIds, authorize)` as
+   `readAssignmentHistory(outageId, scope)`. The existing scoped outage lookup
+   returns null (404) for a missing or inaccessible outage.
+3. In the same REPEATABLE READ snapshot, the provisional backend dependency
+   `authorize(manager, scope, outageId, 'assignment-history')` must confirm
+   complete disclosure of the permitted events with complete set to true,
+   matching outageId and section, and parallel decimal-string arrays.
+   Each historyIds entry is unique and pairs with the assignmentIds entry at
+   the same index. Assignment IDs may repeat. Deny access rather than giving
+   an empty grant when history is withheld. Two certified empty arrays allow
+   HTTP 200 with an empty data array and skip the event query.
+4. The parameterized join filters by outage and exact pairs. Unexpected,
+   missing or duplicated rows and database failures go to error middleware.
+   The projection must preserve order. Withholding every fetched event gives 403.
+
+Production requires Abdullah's approved record-access and projection policies,
+protected route wiring and PostgreSQL tests of array binding, joins, tie ordering
+and snapshot consistency. Isolated tests use mocked TypeORM dependencies.
 
 ## Crew assignment completion review
 
@@ -1019,7 +1032,7 @@ No production routes are mounted.
 | Acceptance | Records Pending → Accepted and preserves outage state | Confirm authorized actors and membership checks |
 | Rejection | Records the reason and conditionally requests Awaiting Crew | Approve the coverage policy |
 | Reassignment | Creates a replacement while preserving prior rejection | Confirm replacement policy and linkage |
-| History | Returns a scoped, filtered collection for one outage | Approve field visibility and history storage |
+| History | Returns a scoped, filtered collection for one outage | Connect approved history grants and verify the reader in PostgreSQL |
 
 Production still requires verified authentication, authorization, scoped
 database operations, protected routes and integration tests for visibility,
