@@ -1,3 +1,4 @@
+import { outageJson } from '../src/middleware/outage-json.middleware.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
@@ -146,7 +147,7 @@ test('trusted JSON association and acceptance through isolated Express routes', 
     ...deps, authorizeAcceptance: authorize, commitAcceptance: commit,
     readAcceptance: async () => mode === 'missing' ? null : { ...pair, status: 'Pending', token: 'v' },
   });
-  app.use(express.json(), trustedRequest, (req, res, next) => { req.user = user; next(); });
+  app.use(outageJson, trustedRequest, (req, res, next) => { req.user = user; next(); });
   app.post('/api/outages/:outageId/affected/:resource/:resourceId', association);
   app.post('/api/outages/:outageId/crew-assignments/:assignmentId/accept', acceptance);
   app.use(errorHandler);
@@ -168,6 +169,16 @@ test('trusted JSON association and acceptance through isolated Express routes', 
     }
     const before = writes;
     assert.equal((await send('{}')).status, 200);
+    for (const [chunk, expected] of [['', 400], ['{}', 200]]) {
+      const response = await fetch(base + path, {
+        method: 'POST', headers, duplex: 'half',
+        body: new ReadableStream({ start(controller) {
+          if (chunk) controller.enqueue(Buffer.from(chunk));
+          controller.close();
+        } }),
+      });
+      assert.equal(response.status, expected);
+    }
     for (const body of [undefined, 'null', '[]', '1', '"x"', 'false', '{', '{"actor":"2"}', '{"x":1}']) {
       assert.equal((await send(body)).status, 400, String(body));
     }
@@ -183,6 +194,6 @@ test('trusted JSON association and acceptance through isolated Express routes', 
       assert.equal(payload.data, null);
       if (status === 500) assert.equal(payload.message, 'Internal server error.');
     }
-    assert.equal(writes, before + 1);
+    assert.equal(writes, before + 2);
   }
 });

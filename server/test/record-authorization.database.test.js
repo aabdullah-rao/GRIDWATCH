@@ -1,3 +1,4 @@
+import { historyAccess } from '../src/services/outage-history.service.js';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import test from 'node:test';
@@ -160,6 +161,53 @@ test('record authorization uses only the caller transaction', async t => {
         await tx.update('CrewAssignment', { crew_assignment_id }, { assignment_status: 'Pending' });
         await deny(access());
         await access(target, ['Pending']);
+      });
+
+      await example('assigned history requires current grants, explicit statuses and both parents', async () => {
+        const permissions = ['outages.read', 'assignments.read'];
+        const user = { ...actor, role: { role_name: 'Field Technician' }, permissions };
+        const role_id = techRole.role_id;
+        const mappings = [];
+        for (const permission_key of permissions) {
+          const { permission_id } = await tx.findOneBy('Permission', { permission_key }) ??
+            await save('Permission', { permission_key, module: permission_key.split('.')[0], description: 'Test' });
+          mappings.push({ role_id, permission_id });
+          await save('RolePermission', { role_id, permission_id });
+        }
+        await tx.update('CrewMembership', { crew_membership_id }, { valid_from: '2000-01-01' });
+        const { assignment_history_id } = await save('AssignmentHistory', {
+          crew_assignment_id, from_status: 'Pending', to_status: 'Accepted',
+        });
+        const { diagnosis_id } = await save('OutageDiagnosis', {
+          outage_id, crew_assignment_id, recorded_by: technician_id, diagnosis_details: 'Excluded',
+          fault_category: 'Electrical Fault',
+        });
+        const decide = async (manager, request) => {
+          assert.equal(manager.queryRunner, runner);
+          return { ...request, complete: true, allowedStatuses: ['Accepted'],
+            historyIds: [assignment_history_id], assignmentIds: [request.assignmentId ?? crew_assignment_id],
+            diagnosisIds: [diagnosis_id], fields: ['fault_category'] };
+        };
+        const history = historyAccess(user, 'assignment-history', { outageId: outage_id }, decide, tx);
+        const assignmentGrant = history.authorize(user, outage_id);
+        const entries = await history.read(outage_id, assignmentGrant.scope);
+        assert.equal(entries[0].assignmentId, crew_assignment_id);
+        assert.equal(entries[0].to_status, 'Accepted');
+        const diagnosis = async (ids = target, policy = decide) => {
+          const adapter = historyAccess(user, 'diagnosis-history', ids, policy, tx);
+          const { scope } = adapter.authorize(user, ids.outageId, ids.assignmentId);
+          return adapter.read(ids.outageId, ids.assignmentId, scope);
+        };
+        assert.deepEqual((await diagnosis()).entries, [{ fault_category: 'Electrical Fault' }]);
+        await deny(diagnosis(target, async () => null));
+        await deny(diagnosis({ ...target, assignmentId: differentCrew.crew_assignment_id }));
+        await deny(diagnosis({ ...target, assignmentId: foreign.crew_assignment_id }), 404);
+        await deny(history.read(outage_id, Symbol()));
+        await tx.update('CrewAssignment', { crew_assignment_id }, { assignment_status: 'Pending' });
+        await deny(diagnosis());
+        await tx.update('CrewAssignment', { crew_assignment_id }, { assignment_status: 'Accepted' });
+        await tx.delete('RolePermission', mappings[1]);
+        await deny(diagnosis());
       });
 
       await example('repair and diagnosis checks require both parents on the same record', async () => {

@@ -1,3 +1,4 @@
+import { CreateAuditLogs1797897600000 } from '../src/database/proposals/1797897600000-CreateAuditLogs.js';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { randomBytes, randomUUID } from 'node:crypto';
@@ -80,6 +81,13 @@ test('protected outage adapters share transaction, actor and approved scope', as
       t.mock.method(db, 'getRepository', entity => m.getRepository(entity));
       app.use('/outages', createOutageRouter({
         dataSource: m,
+        disclosure: {
+          'status-history': async (manager, { outageId, section }) => {
+            const rows = await manager.findBy('OutageStatusHistory', { outage_id: outageId });
+            return { complete: true, outageId, section,
+              historyIds: rows.map(row => row.outage_status_history_id) };
+          },
+        },
         visibleIds: async (manager, id) => {
           assert.equal(manager.queryRunner, runner);
           assert.equal(id, user_id);
@@ -92,6 +100,9 @@ test('protected outage adapters share transaction, actor and approved scope', as
           return audit;
         },
       }));
+      env.AUDIT_REQUIRED = true;
+      app.use('/outages/audited', createOutageRouter({ dataSource: m }));
+      env.AUDIT_REQUIRED = false;
       app.use(errorHandler);
       server = app.listen(0, '127.0.0.1');
       await once(server, 'listening');
@@ -128,19 +139,47 @@ test('protected outage adapters share transaction, actor and approved scope', as
       assert.equal(page.meta.total, 1);
       assert.deepEqual(page.data.map(row => row.outage_id), [data.outage_id]);
       assert.equal(Object.hasOwn(page.data[0], 'reported_by'), false);
-      const saved = await count();
-      audit = false;
-      assert.equal((await request('', body)).status, 500);
-      assert.deepEqual(await count(), saved);
+      await t.test('status history checks ownership before section disclosure', async () => {
+        const history = await request(path + '/status-history');
+        assert.equal(history.status, 200);
+        const payload = await history.json();
+        assert.equal(payload.data[0].to_status, 'New');
+        assert.equal(Object.hasOwn(payload.data[0], 'changed_by'), false);
+        assert.equal((await request('/' + other.outage_id + '/status-history')).status, 403);
+        assert.equal((await request('/01/status-history')).status, 400);
+      });
+      // Run before transactional DDL, which holds locks on the referenced users table.
       const policy = ownerOverview(actor, () => ids);
       const { scope } = policy.authorizeList(actor);
       assert.equal(await policy.resolveOutageIds(m, Symbol()), null);
       // An independent connection cannot use a grant still pending in the fixture transaction.
       await db.transaction(async otherManager => {
         await guard(otherManager);
+        await otherManager.query("SET LOCAL lock_timeout = '2s'");
         assert.equal(await authorizeRegistration(otherManager, user_id, { reported_by: user_id }), false);
         assert.equal(await policy.resolveOutageIds(otherManager, scope), null);
       });
+      await t.test('protected registration uses the mandatory writer and masks database errors', async () => {
+        const proposal = new CreateAuditLogs1797897600000();
+        await proposal.up(runner);
+        const result = await request('/audited', body);
+        assert.equal(result.status, 201);
+        const { data: created } = await result.json();
+        const rows = await m.query('SELECT actor_id, action, target_id FROM audit_logs');
+        assert.deepEqual(rows, [{ actor_id: user_id, action: 'outages.create', target_id: created.outage_id }]);
+        await proposal.down(runner);
+        const prior = await count();
+        const failed = await request('/audited', body);
+        assert.equal(failed.status, 500);
+        assert.deepEqual(await failed.json(), { success: false, message: 'Internal server error.', data: null });
+        assert.deepEqual(await count(), prior);
+      });
+      const saved = await count();
+      audit = false;
+      const failed = await request('', body);
+      assert.equal(failed.status, 500);
+      assert.deepEqual(await failed.json(), { success: false, message: 'Internal server error.', data: null });
+      assert.deepEqual(await count(), saved);
       assert.equal((await m.delete('RolePermission', read)).affected, 1);
       assert.equal(await policy.resolveOutageIds(m, scope), null);
       assert.equal((await request('')).status, 403);

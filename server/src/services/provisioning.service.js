@@ -1,3 +1,6 @@
+import { hasRoleGrant } from './transaction-permission.service.js';
+import { writeAudit } from './audit.service.js';
+import env from '../config/env.js';
 import db from '../config/data-source.js';
 import { permissions } from '../config/permissions.js';
 import Role from '../database/entities/role.entity.js';
@@ -68,7 +71,7 @@ async function checkFirstAdmin(tx, role_id) {
   }
 }
 
-async function insertAccount(manager, details, password) {
+async function insertAccount(manager, details, password, actorId) {
   const { role_name, ...profile } = details;
   try {
     return await manager.transaction(async tx => {
@@ -78,6 +81,13 @@ async function insertAccount(manager, details, password) {
           "SELECT pg_try_advisory_xact_lock(hashtextextended('gridwatch.bootstrap.admin', 0)) AS acquired"
         );
         if (!lock.acquired) throw new ProvisioningError(409, 'Administrator bootstrap in progress.');
+      }
+      if (role_name !== admin) {
+        for (const key of ['users.create', 'users.assign_role']) {
+          if (!await hasRoleGrant(tx, actorId, key, admin, true)) {
+            throw new ProvisioningError(403, 'Permission denied.');
+          }
+        }
       }
       const role = await tx.findOne(Role, {
         where: { role_name },
@@ -90,6 +100,9 @@ async function insertAccount(manager, details, password) {
         ...profile, role_id: role.role_id, password_hash: await hashPassword(password),
         account_status: 'active', is_active: true,
       });
+      if (role_name !== admin && env.AUDIT_REQUIRED) {
+        await writeAudit(tx, { action: 'users.create', actorId, userId: result.identifiers[0].user_id });
+      }
       return {
         user_id: result.identifiers[0].user_id, full_name: profile.full_name, email: profile.email,
         role: { role_id: role.role_id, role_name },
@@ -104,12 +117,12 @@ async function insertAccount(manager, details, password) {
   }
 }
 
-export function createEmployee(input, manager = db) {
+export function createEmployee(input, manager = db, actorId) {
   const details = validateAccount(input);
   if (!staff.has(details.role_name)) {
     throw new ProvisioningError(403, 'Administrator provisioning is forbidden.');
   }
-  return insertAccount(manager, details, input.password);
+  return insertAccount(manager, details, input.password, actorId);
 }
 
 export function createFirstAdmin(manager, input) {

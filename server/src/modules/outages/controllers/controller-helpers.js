@@ -8,10 +8,7 @@ export const getUserId = (req) => {
   return isValidId(id) ? id : null;
 };
 
-// Express JSON parsing can normalize a zero-byte POST to {}.
-export const hasEmptyJsonBody = ({ body, headers }) =>
-  headers?.['content-length'] !== '0' && body != null && typeof body === 'object' &&
-  Object.getPrototypeOf(body) === Object.prototype && Object.keys(body).length === 0;
+export { hasEmptyJsonBody } from '../../../middleware/outage-json.middleware.js';
 
 export const reject = (res, status, message) =>
   res.status(status).json({ success: false, message, data: null });

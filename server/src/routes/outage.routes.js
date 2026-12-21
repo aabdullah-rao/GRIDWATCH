@@ -40,13 +40,10 @@ export function outageGuards(operation) {
 
 // Intentionally unmounted. Supply only approved policies and a transactional audit writer.
 export function createOutageRouter({ visibleIds, disclosure, writeAudit, dataSource = db } = {}) {
+  const auditWriter = env.AUDIT_REQUIRED ? persistAudit : writeAudit;
   const router = express.Router();
-  if (env.AUDIT_REQUIRED || typeof writeAudit === 'function') {
-    const persist = createPersistOutage(authorizeRegistration, dataSource, async (manager, event) => {
-      const audit = env.AUDIT_REQUIRED ? persistAudit : writeAudit;
-      if (typeof audit !== 'function') throw new Error('Audit writer unavailable.');
-      return audit(manager, event);
-    });
+  if (typeof auditWriter === 'function') {
+    const persist = createPersistOutage(authorizeRegistration, dataSource, auditWriter);
     router.post('/', ...outageGuards('register'), outageJson, createOutageController(persist));
   }
   if (typeof visibleIds === 'function') {
