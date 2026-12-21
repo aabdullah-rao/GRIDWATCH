@@ -1,3 +1,4 @@
+import api from '../../services/api.js';
 import { useState } from 'react';
 import { flushSync } from 'react-dom';
 import Icon from '../Icon.jsx';
@@ -37,18 +38,28 @@ function Field({ field, value = '', options, error, onChange }) {
   );
 }
 
-export default function AssetForm({ lookups, onClose }) {
+export default function AssetForm({ lookups, onClose, asset, pending, setPending, onSaved }) {
   const [active, setActive] = useState(0);
-  const [values, setValues] = useState({});
+  const [values, setValues] = useState(() => ({
+    ...Object.fromEntries([...information, ...technical].map(({ name }) => [name, asset?.[name] ?? ''])),
+    asset_status: asset?.asset_status ?? 'active',
+  }));
   const [errors, setErrors] = useState({});
-  const [pending, setPending] = useState(false);
+  const [failure, setFailure] = useState('');
   const options = choices(lookups, values);
+
+  if (asset?.feeder_id && values.zone_id === asset.zone_id &&
+      !options.feeder_id?.some(item => item.id === asset.feeder_id)) {
+    options.feeder_id = [...(options.feeder_id ?? []), {
+      id: asset.feeder_id, label: (asset.feeder_name ?? 'Current feeder') + ' (inactive)',
+    }];
+  }
 
   function change({ target: { name, value } }) {
     setValues(current => changeSelection(current, name, value));
     setErrors(current => ({ ...current, [name]: undefined,
       ...(name === 'service_area_id' && { zone_id: undefined }) }));
-    setPending(false);
+    setFailure('');
   }
 
   function selectTab(index) {
@@ -64,8 +75,9 @@ export default function AssetForm({ lookups, onClose }) {
     }
   }
 
-  function submit(event) {
+  async function submit(event) {
     event.preventDefault();
+    if (pending) return;
     if (active === 0) return selectTab(1);
     const form = event.currentTarget;
     const issues = validateAsset(values, options, form.elements.installation_date.validity.badInput);
@@ -73,11 +85,31 @@ export default function AssetForm({ lookups, onClose }) {
     // Reveal the correct panel before focusing a previously hidden control.
     flushSync(() => {
       setErrors(issues);
-      setPending(true);
       if (first) setActive(information.some(field => field.name === first) ? 0 : 1);
     });
-    if (first) form.elements.namedItem(first).focus();
-    else form.querySelector('[role="status"]').focus();
+    if (first) {
+      form.elements.namedItem(first).focus();
+      return;
+    }
+    const body = {};
+    for (const [name, raw] of Object.entries(values)) {
+      if (name === 'service_area_id') continue;
+      const value = raw.trim() || null;
+      if (!asset || value !== asset[name]) body[name] = value;
+    }
+    if (!Object.keys(body).length) return setFailure('Make a change before saving.');
+    setPending(true);
+    setFailure('');
+    try {
+      if (asset) await api.patch('/assets/' + asset.asset_id, { ...body, revision: asset.revision });
+      else await api.post('/assets', body);
+      onSaved(asset ? 'Asset updated.' : 'Asset registered.');
+    } catch (error) {
+      const status = error.response?.status;
+      if (status === 409) setFailure('Asset tag already exists or the record changed. Check the tag or reopen the asset.');
+      else if (status === 400) setFailure('Check the asset details and infrastructure selection.');
+      else setFailure('Unable to confirm the save. Refresh the directory before retrying.');
+    } finally { setPending(false); }
   }
 
   return (
@@ -98,19 +130,31 @@ export default function AssetForm({ lookups, onClose }) {
             <Field key={field.name} field={field} value={values[field.name]} error={errors[field.name]}
               options={options[field.name]} onChange={change} />
           ))}
-          {!index && <p id="asset-lookups">{lookups.types && lookups.areas && lookups.zones && lookups.feeders
-            ? 'Select a service area to choose a zone and optional feeder.'
-            : 'Asset types, service areas, zones and feeders are unavailable until lookups are connected. You can still review both tabs.'}</p>}
+          {!index && <>
+            <div className="asset-field">
+              <label htmlFor="asset-status">Asset Status</label>
+              <div className="asset-control">
+                <Icon name="info" />
+                <select id="asset-status" name="asset_status" value={values.asset_status} onChange={change}>
+                  <option value="active">Active</option>
+                  <option value="inactive">Inactive</option>
+                  <option value="under_maintenance">Under Maintenance</option>
+                </select>
+              </div>
+            </div>
+            <p id="asset-lookups">Select a service area to choose a zone and optional feeder.</p>
+          </>}
         </div>
       ))}
-      <p role="status" tabIndex={-1}>{pending && 'Asset registration is unavailable until backend integration is complete. Your information has not been saved.'}</p>
+      {failure && <p role="alert">{failure}</p>}
+      {pending && <p role="status">Saving asset...</p>}
       <footer>
         {active === 1 && <button type="button" className="asset-back" onClick={() => selectTab(0)}>
           <Icon name="previous" />Back
         </button>}
         <button type="button" onClick={onClose}>Cancel</button>
-        <button className="primary-action" type="submit">
-          {active ? 'Register Asset' : 'Continue'}<Icon name={active ? 'check' : 'arrow'} />
+        <button className="primary-action" type="submit" disabled={pending}>
+          {active ? (asset ? 'Save changes' : 'Register Asset') : 'Continue'}<Icon name={active ? 'check' : 'arrow'} />
         </button>
       </footer>
     </form>

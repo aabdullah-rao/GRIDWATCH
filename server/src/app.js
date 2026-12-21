@@ -7,6 +7,7 @@ import env from './config/env.js';
 import authRoutes from './routes/auth.routes.js';
 import userRoutes from './routes/user.routes.js';
 import serviceAreaRoutes from './routes/service-area.routes.js';
+import assetRoutes from './routes/asset.routes.js';
 import infrastructureLookups from './routes/infrastructure-lookup.routes.js';
 import healthRoutes from './routes/health.routes.js';
 import notFound from './middleware/notFound.middleware.js';
@@ -34,6 +35,7 @@ app.use('/api/auth', authRoutes);
 app.use('/api/users', userRoutes);
 app.use('/api/service-areas', serviceAreaRoutes);
 app.use('/api', infrastructureLookups);
+app.use('/api/assets', assetRoutes);
 
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true }));

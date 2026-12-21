@@ -1,3 +1,5 @@
+import { useAuth } from '../auth/AuthContext.js';
+import { useAssetOptions, useAssetDirectory } from '../services/asset-directory.js';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import Icon from '../components/Icon.jsx';
@@ -8,11 +10,7 @@ import '../styles/assets.css';
 
 const initial = { search: '', asset_type_id: '', service_area_id: '', zone_id: '', status: '', page: 1 };
 
-// Leave the directory disconnected until scoped reads and creation are available.
-const lookups = {};
-const result = null;
-
-function Filters({ query, onChange }) {
+function Filters({ query, onChange, lookups, canArchive }) {
   const options = choices(lookups, query);
   function update({ target: { name, value } }) {
     onChange({ ...changeSelection(query, name, value), page: 1 });
@@ -39,7 +37,7 @@ function Filters({ query, onChange }) {
       <label>Status
         <select name="status" value={query.status} onChange={update}>
           <option value="">All Statuses</option>
-          {Object.entries(statuses).map(([key, item]) => <option key={key} value={key}>{item.label}</option>)}
+          {Object.entries(statuses).filter(([key]) => canArchive || key !== 'archived').map(([key, item]) => <option key={key} value={key}>{item.label}</option>)}
         </select>
       </label>
       <button type="button" onClick={() => onChange(initial)}><Icon name="reset" />Clear Filters</button>
@@ -50,6 +48,17 @@ function Filters({ query, onChange }) {
 export default function Assets() {
   const [query, setQuery] = useState(initial);
   const [dialog, setDialog] = useState(null);
+  const [notice, setNotice] = useState('');
+  const { user } = useAuth();
+  const can = action => user.permissions.includes('assets.' + action);
+  const lookups = useAssetOptions();
+  const result = useAssetDirectory(query);
+
+  function saved(message) {
+    setDialog(null);
+    setNotice(message);
+    setQuery({ ...initial });
+  }
   return (
     <section className="assets" aria-labelledby="asset-heading">
       <nav aria-label="Breadcrumb"><Link to="/" aria-label="Home"><Icon name="Dashboard" /></Link> / Assets</nav>
@@ -61,13 +70,19 @@ export default function Assets() {
             <p>A centralized directory of grid assets and equipment.</p>
           </div>
         </div>
-        <button type="button" aria-haspopup="dialog" className="primary-action"
-          onClick={event => setDialog({ trigger: event.currentTarget })}><Icon name="plus" />Register Asset</button>
+        {can('create') && <button type="button" disabled={!lookups.types} aria-haspopup="dialog" className="primary-action"
+          onClick={event => setDialog({ trigger: event.currentTarget })}><Icon name="plus" />Register Asset</button>}
       </div>
-      <Filters query={query} onChange={setQuery} />
-      <AssetTable result={result} page={query.page} onPage={page => setQuery({ ...query, page })}
-        onView={(asset, trigger) => setDialog({ asset, trigger })} />
-      {dialog && <AssetDialog {...dialog} lookups={lookups} onClose={() => setDialog(null)} />}
+      {notice && <p role="status">{notice}</p>}
+      {lookups.error && <p role="alert">Unable to load asset options. <button onClick={lookups.retry}>Retry</button></p>}
+      <Filters query={query} lookups={lookups} canArchive={can('archive')}
+        onChange={next => { setNotice(''); setQuery(next); }} />
+      {!result ? <div className="asset-notice" role="status">Loading assets...</div>
+        : result.error ? <div className="asset-notice" role="alert">Unable to load assets.
+          <button onClick={() => setQuery({ ...query })}>Retry</button></div>
+        : <AssetTable result={result} page={query.page} onPage={page => setQuery({ ...query, page })}
+        onView={(asset, trigger) => setDialog({ id: asset.asset_id, trigger })} />}
+      {dialog && <AssetDialog {...dialog} canEdit={can('update')} canArchive={can('archive')} onSaved={saved} lookups={lookups} onClose={() => setDialog(null)} />}
     </section>
   );
 }
