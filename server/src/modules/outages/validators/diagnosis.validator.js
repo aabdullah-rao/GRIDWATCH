@@ -1,3 +1,7 @@
+export const historyFields = [
+  'fault_category', 'root_cause_category_id', 'diagnosis_details', 'arrived_at',
+  'diagnosed_at', 'repair_activity', 'repair_started_at', 'repair_completed_at',
+];
 
 export const validateDiagnosis = (data) => {
   const errors = [];

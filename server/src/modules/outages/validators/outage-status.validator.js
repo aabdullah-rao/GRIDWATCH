@@ -41,13 +41,19 @@ export const validateStatusTransition = (
   currentStatus,
   nextStatus
 ) => {
-  const allowedStatuses = allowedTransitions[currentStatus];
+  if (typeof currentStatus !== 'string') {
+    return ['Invalid current status.'];
+  }
 
-  if (!allowedStatuses) {
+  if (!Object.hasOwn(allowedTransitions, currentStatus)) {
     return [`Invalid current status: ${currentStatus}`];
   }
 
-  if (!allowedStatuses.includes(nextStatus)) {
+  if (typeof nextStatus !== 'string') {
+    return ['Invalid next status.'];
+  }
+
+  if (!allowedTransitions[currentStatus].includes(nextStatus)) {
     return [
       `Transition from "${currentStatus}" to "${nextStatus}" is not allowed.`,
     ];

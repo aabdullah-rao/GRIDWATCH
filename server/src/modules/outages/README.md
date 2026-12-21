@@ -11,7 +11,8 @@ The [registration controller](controllers/outage.controller.js) calls
 [prepareOutageData](services/outage.service.js) and an injected save operation.
 Registration, listing, detail, classification, assessment, affected resource association,
 status update and history controllers are implemented and unit tested
-with injected dependencies. Registration, listing, detail and status history have TypeORM adapters. Production wiring is pending.
+with injected dependencies. TypeORM adapters cover registration, listing, detail, resource and crew summaries,
+status history, assignment history and diagnosis history. Production wiring is pending.
 [prepareStatusChange](services/outage-status.service.js) prepares history
 entries for the persistence adapter. The other nine operations are in the
 [crew](controllers/crew-assignment.controller.js) and
@@ -962,51 +963,64 @@ database before production use.
 
 ## Retrieve crew assignment history
 
-Proposed `GET /api/outages/:outageId/crew-assignments/history` reads all
-visible assignment events for one outage.
-The outage ID is the only path parameter. Example authenticated request
-with an illustrative ID (protected route wiring pending)
+The controller and [read-only adapter](persistence/crew-assignment-history.js)
+return individual events across visible attempts. No production route is mounted.
+Use the internal decimal-string outage ID without a body or query parameters.
 
 ```http
-GET /api/outages/21/crew-assignments/history HTTP/1.1
-Host: localhost
+GET /api/outages/21/crew-assignments/history
 ```
 
-Example 200 showing an earlier assignment, its rejection, a replacement
-and acceptance. These entries illustrate the response shape without
-guaranteeing order.
+Example HTTP 200 with two distinct attempts
 
 ```json
 {
   "success": true,
   "message": "Assignment history retrieved.",
   "data": [
-    {"assignmentId":"8","to_status":"Pending"},
-    {"assignmentId":"8","from_status":"Pending","to_status":"Rejected"},
-    {"assignmentId":"9","previousId":"8","to_status":"Pending"},
-    {"assignmentId":"9","from_status":"Pending","to_status":"Accepted"}
+    {"assignmentId":"8","from_status":null,"to_status":"Pending","acted_at":"2026-12-17T08:00:00.000Z"},
+    {"assignmentId":"8","from_status":"Pending","to_status":"Rejected","acted_at":"2026-12-17T08:10:00.000Z"},
+    {"assignmentId":"9","from_status":null,"to_status":"Pending","acted_at":"2026-12-17T08:10:00.000Z"},
+    {"assignmentId":"9","from_status":"Pending","to_status":"Accepted","acted_at":"2026-12-17T08:15:00.000Z"}
   ]
 }
 ```
 
-1. Require a verified user (401). Reject missing or invalid outage IDs,
-   request bodies and query parameters (400).
-2. `authorizeAssignmentHistory(user, outageId)` must explicitly allow the
-   read and supply a scope and projection function (403 otherwise).
-3. `readAssignmentHistory(outageId, scope)` must verify outage existence
-   and restrict all assignments, events and replacement links to the
-   requested outage and scope. Return null for a missing outage (404)
-   and an array for an accessible outage, including an empty array when
-   there are no visible entries. Propagate failures to error middleware.
-4. `project(entries)` must remove unauthorized rows and fields, including
-   references to hidden assignments. Only string or null values for
-   `assignmentId`, `previousId`, `from_status`, `to_status` and `acted_at`
-   can appear in the response. Actor details, crew details, reasons and
-   internal fields are omitted. The handler performs no writes or sorting.
+| Source | Use |
+| --- | --- |
+| CrewAssignment.outage_id | Restrict the joined assignment to this outage |
+| AssignmentHistory.crew_assignment_id | Join to CrewAssignment and return as assignmentId, a decimal string |
+| AssignmentHistory.assignment_history_id | Internal authorization and tie-breaker only |
+| from_status, to_status | Stored statuses, including null before the initial Pending event |
+| acted_at | ISO 8601 UTC string |
 
-Confirm the route, response keys, replacement link visibility, permissions,
-ordering and pagination. The example keys are provisional API fields.
-Persistence needs verified assignment history and replacement relationships.
+Only these four response fields are prepared. No actor, technician, crew details,
+reason or internal event ID is selected. The adapter omits optional previousId
+until previous_assignment_id and its visibility policy are approved. Never
+infer replacement links from order. Per the database guide, sort by acted_at
+then assignment_history_id. Ascending direction is provisional. No pagination.
+
+1. Require verified identity (401) and valid input (400).
+   `authorizeAssignmentHistory(user, outageId)` must explicitly grant a trusted
+   scope and projection (403 otherwise). Never take scope from the client.
+2. Inject `createReadAssignmentHistory(resolveOutageIds, authorize)` as
+   `readAssignmentHistory(outageId, scope)`. The existing scoped outage lookup
+   returns null (404) for a missing or inaccessible outage.
+3. In the same REPEATABLE READ snapshot, the provisional backend dependency
+   `authorize(manager, scope, outageId, 'assignment-history')` must confirm
+   complete disclosure of the permitted events with complete set to true,
+   matching outageId and section, and parallel decimal-string arrays.
+   Each historyIds entry is unique and pairs with the assignmentIds entry at
+   the same index. Assignment IDs may repeat. Deny access rather than giving
+   an empty grant when history is withheld. Two certified empty arrays allow
+   HTTP 200 with an empty data array and skip the event query.
+4. The parameterized join filters by outage and exact pairs. Unexpected,
+   missing or duplicated rows and database failures go to error middleware.
+   The projection must preserve order. Withholding every fetched event gives 403.
+
+Production requires Abdullah's approved record-access and projection policies,
+protected route wiring and PostgreSQL tests of array binding, joins, tie ordering
+and snapshot consistency. Isolated tests use mocked TypeORM dependencies.
 
 ## Crew assignment completion review
 
@@ -1019,7 +1033,7 @@ No production routes are mounted.
 | Acceptance | Records Pending → Accepted and preserves outage state | Confirm authorized actors and membership checks |
 | Rejection | Records the reason and conditionally requests Awaiting Crew | Approve the coverage policy |
 | Reassignment | Creates a replacement while preserving prior rejection | Confirm replacement policy and linkage |
-| History | Returns a scoped, filtered collection for one outage | Approve field visibility and history storage |
+| History | Returns a scoped, filtered collection for one outage | Connect approved history grants and verify the reader in PostgreSQL |
 
 Production still requires verified authentication, authorization, scoped
 database operations, protected routes and integration tests for visibility,
@@ -1193,7 +1207,7 @@ Host: localhost
 ```
 
 Example 200 with permitted fields. Entries may contain diagnosis or repair
-information. The array implies no ordering or database relationship.
+information. Each entry represents one diagnosis with its own repair fields.
 
 ```json
 {
@@ -1203,37 +1217,59 @@ information. The array implies no ordering or database relationship.
     {
       "fault_category": "Electrical Fault",
       "diagnosis_details": "Overheating",
-      "root_cause_category_id": 3,
-      "arrived_at": "2026-12-17T09:00:00Z",
-      "diagnosed_at": "2026-12-17T09:15:00Z"
-    },
-    {
+      "root_cause_category_id": "3",
+      "arrived_at": "2026-12-17T09:00:00.000Z",
+      "diagnosed_at": "2026-12-17T09:15:00.000Z",
       "repair_activity": "Replaced connector",
-      "repair_started_at": "2026-12-17T10:00:00Z",
-      "repair_completed_at": "2026-12-17T10:30:00Z"
+      "repair_started_at": "2026-12-17T10:00:00.000Z",
+      "repair_completed_at": "2026-12-17T10:30:00.000Z"
     }
   ]
 }
 ```
 
-1. Require authenticated identity (401) and validate both path IDs (400).
-   Reject bodies and query parameters (400).
-2. `authorizeDiagnosisHistory(user, outageId, assignmentId)` must grant
-   explicit access, a scope and a projection function (403 otherwise).
-3. `readDiagnosisHistory(outageId, assignmentId, scope)` must verify the
-   assignment belongs to the outage and every returned item belongs to
-   that authorized pair. Return null for a missing pair or an object with
-   matching string IDs `outageId`, `assignmentId` and an `entries` array.
-   Any included row IDs must use the same canonical strings. Missing or
-   mismatched records return 404. An accessible pair with no visible history
-   returns 200 with an empty array. Read failures go to error middleware.
-4. `project(entries)` must remove unauthorized records and fields and redact
-   identities or sensitive content within free text. The controller limits
-   output to the example fields and excludes technician identifiers, nested
-   objects and internal metadata. It performs no writes or sorting.
+### Read and disclosure contract
 
-Confirm the route, visibility and redaction rules, storage relationships,
-root-cause reference format, ordering and pagination before integration.
+1. Require verified `req.user.user_id` (401). Both path IDs must be positive
+   decimal BIGINT strings. Reject invalid IDs, bodies and query parameters (400).
+2. `authorizeDiagnosisHistory(user, outageId, assignmentId)` must supply
+   `allowed: true`, a backend-only Symbol scope and a trusted `project(entries)`
+   function. Deny missing access (403). Never accept client scopes.
+3. Inject `createReadDiagnosisHistory(resolveOutageIds, authorize, dataSource)`
+   as `readDiagnosisHistory(outageId, assignmentId, scope)`. The adapter uses
+   the configured DataSource by default. All reads share a REPEATABLE READ
+   snapshot. The resolver limits the outage lookup to visible IDs.
+4. The proposed `authorize(manager, scope, outageId, 'diagnosis-history', assignmentId)`
+   must separately certify assignment and diagnosis disclosure. Return
+   `complete: true`, matching `section`, `outageId`, `assignmentId`,
+   `assignmentIds` containing this assignment, unique permitted `diagnosisIds`
+   and a nonempty list of permitted `fields` common to those rows. Use string IDs.
+   Deny incomplete grants (403). Only certify an empty list of diagnosis IDs
+   for a confirmed accessible pair with no history. Withheld history requires denial.
+5. Check CrewAssignment against both IDs before reading OutageDiagnosis.
+   Bind both IDs and the permitted record IDs in SQL. Independently check each
+   diagnosis against both IDs and the grant. The current independent foreign
+   keys allow inconsistent pairs. The composite key correction is pending.
+   Missing or inaccessible pairs return null (404). Malformed, duplicate,
+   missing or unexpected diagnosis rows and query failures go to error middleware.
+6. Return `{ outageId, assignmentId, entries }` internally. Order by
+   `diagnosed_at ASC, diagnosis_id ASC` provisionally. A confirmed empty
+   history returns 200 with `data: []`. Fully withheld nonempty history returns 403.
+
+### Field mapping and pending integration
+
+The eight example keys map directly to OutageDiagnosis columns. Preserve nullable
+values, format timestamps as UTC ISO strings and keep the optional RootCauseCategory
+reference as a decimal string. `diagnosed_at` and `diagnosis_details` are non-null
+when selected. Only select explicitly permitted fields plus internal IDs.
+The trusted projection must redact sensitive text, including identities and
+customer information in diagnosis and repair notes. Never return actor IDs or metadata.
+
+`outage_id`, `crew_assignment_id` and `diagnosis_id` stay internal. Repair and
+root-cause updates need a diagnosis ID. Agree with Rabbia on how clients will
+obtain it before wiring those actions. Protected routing, production authorization
+and redaction rules, ordering and pagination approval, and PostgreSQL verification
+are pending. Current persistence tests use mocks.
 
 ### Arrival and restoration timestamp review
 
