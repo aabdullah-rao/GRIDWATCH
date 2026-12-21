@@ -1,3 +1,4 @@
+import CrewAssignments from './CrewAssignments.jsx';
 import OutageActions from './OutageActions.jsx';
 import { useState, useEffect } from 'react';
 import api from '../../services/api.js';
@@ -32,25 +33,29 @@ export function OutageRegistrationDialog(props) {
 
 export function OutageDetailsDialog({ outage: { outage_id }, user, onSaved, ...props }) {
   const [pending, setPending] = useState(false);
-  const dispatcher = user.role.role_name === 'Dispatcher';
+  const technician = user.role.role_name === 'Field Technician';
+  const assignments = (technician || user.role.role_name === 'Dispatcher') && user.permissions.includes('assignments.read');
+  const owner = user.role.role_name === 'Consumer-Service Agent';
   const [result, setResult] = useState(null);
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
     const path = '/outages/' + outage_id;
     Promise.all([api.get(path, { signal }),
-      dispatcher ? null : api.get(path + '/status-history', { signal }),
-      api.get(path + '/workflow', { signal })])
-      .then(([detail, history, options]) => {
+      owner ? api.get(path + '/status-history', { signal }) : null,
+      assignments ? api.get(path + '/crew-assignments', { signal }) : null,
+      assignments ? api.get(path + '/crew-assignments/history', { signal }) : null,
+      technician ? null : api.get(path + '/workflow', { signal })])
+      .then(([detail, history, panel, events, options]) => {
         if (signal.aborted) return;
-        const workflow = options.data.data;
-        const outage = { ...detail.data.data, current_status: workflow.current_status,
-          priority: workflow.priority, severity: workflow.severity };
-        setResult({ outage, workflow, events: history?.data.data });
+        const workflow = options?.data.data;
+        const outage = { ...detail.data.data, ...(workflow || {}),
+          current_status: panel?.data.data.current_status ?? detail.data.data.current_status };
+        setResult({ outage, workflow, events: history?.data.data, panel: panel?.data.data, changes: events?.data.data });
       })
       .catch(() => { if (!signal.aborted) setResult({ error: true }); });
     return () => controller.abort();
-  }, [outage_id, dispatcher]);
+  }, [outage_id, owner, assignments, technician]);
 
   return (
     <OutageDialog {...props} title="View Outage" onClose={pending ? event => event.preventDefault() : props.onClose}>
@@ -64,9 +69,11 @@ export function OutageDetailsDialog({ outage: { outage_id }, user, onSaved, ...p
           </div>
         ))}
       </dl>
-      <OutageActions workflow={result.workflow} user={user} onSaved={onSaved}
-        pending={pending} setPending={setPending} />
-      {!dispatcher && <section className="outage-history">
+      {result.workflow && <OutageActions workflow={result.workflow} user={user} onSaved={onSaved}
+        pending={pending} setPending={setPending} />}
+      {result.panel && <CrewAssignments user={user} panel={result.panel} events={result.changes}
+        pending={pending} setPending={setPending} onSaved={onSaved} />}
+      {owner && <section className="outage-history">
         <h3>Status history</h3>
         {result.events.length ? <ol>
           {result.events.map(({ from_status, to_status, acted_at }, index) => (

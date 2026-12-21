@@ -5,11 +5,14 @@ export async function writeAudit(manager, event) {
   const actions = new Set(['outages.create', 'users.create', 'users.update', 'users.assign_role',
     'outages.submit_report', 'outages.start_review', 'outages.classify',
     'outages.update_priority_severity', 'outages.associate_zone', 'outages.associate_asset',
+    'outages.queue_crew', 'assignments.assign', 'assignments.reassign',
+    'assignments.accept', 'assignments.reject', 'assignments.withdraw',
     'assets.create', 'assets.update', 'assets.archive']);
   if (!actions.has(event?.action)) {
     throw new TypeError('Invalid transactional audit event.');
   }
   const target = event.action.startsWith('outages.') ? event.outageId
+    : event.action.startsWith('assignments.') ? event.assignmentId
     : event.action.startsWith('assets.') ? event.assetId : event.userId;
   if (!manager?.queryRunner?.isTransactionActive || !isValidId(event?.actorId) || !isValidId(target)) {
     throw new TypeError('Invalid transactional audit event.');

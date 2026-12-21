@@ -15,7 +15,8 @@ export default function Outages() {
   const [dialog, setDialog] = useState(null);
   const { user } = useAuth();
   const owner = user.role.role_name === 'Consumer-Service Agent' && user.permissions.includes('outages.read');
-  const directory = owner || (user.role.role_name === 'Dispatcher' && user.permissions.includes('outages.read'));
+  const technician = user.role.role_name === 'Field Technician' && user.permissions.includes('assignments.read');
+  const directory = owner || ((technician || user.role.role_name === 'Dispatcher') && user.permissions.includes('outages.read'));
   const [notice, setNotice] = useState('');
   const [response, setResponse] = useState(null);
   const current = response?.query === query ? response : null;

@@ -648,6 +648,54 @@ Classification uses the saved assessment. Submit assessment changes separately.
 Each action increments the outage version and inserts an audit event targeting
 the outage in the same transaction. Status changes also insert history.
 
+## Crew assignment management
+
+Use the outage details dialog. The server reads OUTAGE_SCOPES at startup. Give
+the Dispatcher explicit outage IDs and the home service area IDs of eligible
+crews. Give each Field Technician explicit outage IDs. Technician visibility
+also requires current active membership in the assigned crew and an active
+technician profile. An outage ID alone never grants a technician access.
+Keep all IDs as decimal strings. No seeding or schema changes are required
+beyond the existing workflow and audit migrations.
+
+The following initial policies were proposed and explicitly approved for this
+integration. They are enforced by the service, not unique database constraints.
+
+- Only one Pending or Accepted assignment per outage and per crew. An eligible
+  crew is active, has an active scoped home area and one eligible current leader.
+  Eligibility uses the shared inclusive Asia/Karachi membership dates.
+- Only that leader can accept or reject. Acceptance leaves the outage Crew
+  Assigned. Rejection and withdrawal return it to Awaiting Crew if no other
+  Pending or Accepted attempt remains. Neither action cancels an outage.
+- Reassignment uses a different crew, as required by the existing controller.
+  It inserts a new attempt linked to the latest rejection. Withdrawal requires
+  a reason and permits a fresh dispatch. Old attempts and events are preserved.
+
+All paths below are relative to /api/outages/:outageId/crew-assignments.
+Require outages.read and assignments.read. GET the base for the current outage
+version, visible attempts and eligible choices. GET /history returns transitions
+and timestamps only for scoped attempts, without actors or reasons.
+Dispatcher history is restricted by crew home area. Technicians see only their
+own crews' attempts. Other roles have no access.
+
+POST with trusted JSON headers and quoted If-Match. For queue or first dispatch,
+send the outage version, for example "2". For a nested action send both outage
+and assignment versions, for example "3.1". Refresh on HTTP 409.
+
+| POST suffix | Body | Additional grant |
+| --- | --- | --- |
+| /queue | {} | outages.assign_crew for Classified to Awaiting Crew |
+| base path | {"crew_id":"7"} | outages.assign_crew and crews.read |
+| /:assignmentId/reassign | {"crew_id":"8"} | outages.assign_crew and crews.read |
+| /:assignmentId/accept | {} | assignments.accept |
+| /:assignmentId/reject | {"rejection_reason":"Equipment unavailable"} | assignments.reject |
+| /:assignmentId/withdraw | {"reason":"Dispatch changed"} | assignments.withdraw |
+
+Every writer must lock the outage and participating crews in ID order before
+checking coverage. Each attempt change, applicable status history and audit
+event commit together. Audit targets are assignment IDs except for queueing,
+which targets the outage. Reasons stay out of the audit log.
+
 ## Field crew directory
 
 The read-only crew directory is available to authenticated users with
