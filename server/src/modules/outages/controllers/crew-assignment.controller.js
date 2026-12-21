@@ -2,7 +2,7 @@ import {
   prepareCrewAssignment, prepareCrewAcceptance, prepareCrewRejection,
 } from '../services/crew-assignment.service.js';
 import { prepareStatusChange } from '../services/outage-status.service.js';
-import { getUserId, reject, validOutageId, validBigIntId, historyController } from './controller-helpers.js';
+import { getUserId, reject, hasWriteAccess, hasEmptyJsonBody, validPathId, validBigIntId, historyController } from './controller-helpers.js';
 
 // Assignment history excludes actors and reasons, including for rejected crews.
 export const getCrewAssignmentHistoryController = ({
@@ -34,7 +34,7 @@ function assignmentController({
       const actor = getUserId(req);
       if (actor === null) return reject(res, 401, 'Authentication required.');
       const id = req.params?.outageId;
-      if (!(await validOutageId(id, isValidId))) {
+      if (!(await validPathId(id, isValidId))) {
         return reject(res, 400, 'Invalid outage identifier.');
       }
 
@@ -42,7 +42,7 @@ function assignmentController({
       if (!reassign && previousId !== undefined) {
         return reject(res, 400, 'Use reassignment to replace an assignment.');
       }
-      if (reassign && !(await validAssignmentId(previousId, isValidAssignmentId))) {
+      if (reassign && !(await validPathId(previousId, isValidAssignmentId))) {
         return reject(res, 400, 'Invalid assignment identifier.');
       }
       const body = req.body;
@@ -52,7 +52,7 @@ function assignmentController({
         return reject(res, 400, 'Supply only crew_id in the request body.');
       }
       const crewId = body.crew_id;
-      if (crewId == null || (await isValidCrewId(crewId)) !== true) {
+      if (!(await validPathId(crewId, isValidCrewId))) {
         return reject(res, 400, 'Invalid crew identifier.');
       }
       const assignment = prepareCrewAssignment({ crew_id: crewId, status: initialStatus }, actor);
@@ -61,7 +61,7 @@ function assignmentController({
       const grant = reassign
         ? await authorizeReassignment(req.user, id, previousId, crewId)
         : await authorizeAssignment(req.user, id, crewId);
-      if (grant?.allowed !== true || grant.scope == null) {
+      if (!hasWriteAccess(grant)) {
         return reject(res, 403, 'Access denied.');
       }
       const snapshot = reassign
@@ -87,11 +87,11 @@ function assignmentController({
         if (previous.status !== 'Rejected') {
           return reject(res, 400, 'Only rejected assignments can be replaced.');
         }
-        if (previous.crewId == null || typeof previous.replaced !== 'boolean') {
+        if (!validBigIntId(previous.crewId) || typeof previous.replaced !== 'boolean') {
           throw new Error('Incomplete previous assignment.');
         }
         if (previous.replaced) return reject(res, 409, 'Assignment already replaced.');
-        if (String(previous.crewId) === String(crewId)) {
+        if (previous.crewId === crewId) {
           return reject(res, 400, 'Select a different replacement crew.');
         }
       }
@@ -119,9 +119,6 @@ function assignmentController({
   };
 }
 
-const validAssignmentId = async (id, isValidAssignmentId) =>
-  typeof id === 'string' && id.trim() !== '' && (await isValidAssignmentId(id)) === true;
-
 export const acceptCrewAssignmentController = ({
   isValidId, isValidAssignmentId, authorizeAcceptance, readAcceptance, commitAcceptance,
 }) => async (req, res, next) => {
@@ -129,18 +126,18 @@ export const acceptCrewAssignmentController = ({
     const actor = getUserId(req);
     if (actor === null) return reject(res, 401, 'Authentication required.');
     const { outageId, assignmentId } = req.params ?? {};
-    if (!(await validOutageId(outageId, isValidId))) {
+    if (!(await validPathId(outageId, isValidId))) {
       return reject(res, 400, 'Invalid outage identifier.');
     }
-    if (!(await validAssignmentId(assignmentId, isValidAssignmentId))) {
+    if (!(await validPathId(assignmentId, isValidAssignmentId))) {
       return reject(res, 400, 'Invalid assignment identifier.');
     }
-    if (req.body != null || Object.keys(req.query ?? {}).length) {
-      return reject(res, 400, 'No body or query parameters expected.');
+    if (!hasEmptyJsonBody(req) || Object.keys(req.query ?? {}).length) {
+      return reject(res, 400, 'Expected an empty JSON object and no query parameters.');
     }
 
     const grant = await authorizeAcceptance(req.user, outageId, assignmentId);
-    if (grant?.allowed !== true || grant.scope == null) {
+    if (!hasWriteAccess(grant)) {
       return reject(res, 403, 'Access denied.');
     }
     const assignment = await readAcceptance(outageId, assignmentId, grant.scope);
@@ -176,10 +173,10 @@ export const rejectCrewAssignmentController = ({
     const actor = getUserId(req);
     if (actor === null) return reject(res, 401, 'Authentication required.');
     const { outageId, assignmentId } = req.params ?? {};
-    if (!(await validOutageId(outageId, isValidId))) {
+    if (!(await validPathId(outageId, isValidId))) {
       return reject(res, 400, 'Invalid outage identifier.');
     }
-    if (!(await validAssignmentId(assignmentId, isValidAssignmentId))) {
+    if (!(await validPathId(assignmentId, isValidAssignmentId))) {
       return reject(res, 400, 'Invalid assignment identifier.');
     }
     const body = req.body;
@@ -190,7 +187,7 @@ export const rejectCrewAssignmentController = ({
     }
 
     const grant = await authorizeRejection(req.user, outageId, assignmentId);
-    if (grant?.allowed !== true || grant.scope == null) {
+    if (!hasWriteAccess(grant)) {
       return reject(res, 403, 'Access denied.');
     }
     const assignment = await readRejection(outageId, assignmentId, grant.scope);

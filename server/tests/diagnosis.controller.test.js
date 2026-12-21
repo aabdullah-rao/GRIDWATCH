@@ -6,8 +6,8 @@ import {
 } from '../src/modules/outages/controllers/diagnosis.controller.js';
 
 const user = { user_id: '7' };
-const outageId = 'outage-ref';
-const assignmentId = 'assignment-ref';
+const outageId = '21';
+const assignmentId = '8';
 const scope = Symbol('authorized pair');
 const token = Symbol('revision');
 const context = { outageId, assignmentId, token, assignmentStatus: 'Accepted' };
@@ -35,7 +35,7 @@ function historyFixture(t, read, grant = historyGrant) {
 
 test('diagnosis history reads the authorized pair and returns permitted categories and times', async (t) => {
   const diagnosis = {
-    fault_category: 'Electrical Fault', root_cause_category_id: 3,
+    fault_category: 'Electrical Fault', root_cause_category_id: '3',
     diagnosis_details: 'Overheating', arrived_at: '2026-12-17T09:00:00Z',
     diagnosed_at: '2026-12-17T09:15:00Z',
   };
@@ -150,14 +150,14 @@ test('records only the diagnosis for the verified technician and scoped assignme
   const f = fixture(t);
   const arrived_at = '2026-12-17T09:00:00Z';
   const diagnosed_at = '2026-12-17T09:15:00Z';
-  await f.run({ ...request, body: { ...body, arrived_at, diagnosed_at, root_cause_category_id: 3 } });
+  await f.run({ ...request, body: { ...body, arrived_at, diagnosed_at, root_cause_category_id: '3' } });
   assert.deepEqual(f.authorizeDiagnosis.mock.calls[0].arguments, [user, outageId, assignmentId]);
   assert.deepEqual(f.readDiagnosisContext.mock.calls[0].arguments, [outageId, assignmentId, scope]);
-  assert.deepEqual(f.validateCategories.mock.calls[0].arguments, ['Electrical Fault', 3, scope]);
+  assert.deepEqual(f.validateCategories.mock.calls[0].arguments, ['Electrical Fault', '3', scope]);
   assert.equal(f.commitDiagnosis.mock.callCount(), 1);
   assert.deepEqual(f.commitDiagnosis.mock.calls[0].arguments, [{
     outage_id: outageId, crew_assignment_id: assignmentId, recorded_by: user.user_id,
-    fault_category: 'Electrical Fault', root_cause_category_id: 3,
+    fault_category: 'Electrical Fault', root_cause_category_id: '3',
     diagnosis_details: 'Transformer overheating detected', arrived_at, diagnosed_at,
   }, token, scope]);
   assert.equal(f.res.statusCode, 201);
@@ -225,7 +225,7 @@ for (const [label, record] of [
 
 test('diagnosis rejects invalid category references', async (t) => {
   const f = fixture(t, { validateCategories: async () => false });
-  await f.run({ ...request, body: { ...body, root_cause_category_id: 'unknown' } });
+  await f.run({ ...request, body: { ...body, root_cause_category_id: '999' } });
   assert.equal(f.res.statusCode, 400);
   assert.equal(f.commitDiagnosis.mock.callCount(), 0);
 });
@@ -256,11 +256,11 @@ test('diagnosis forwards failures without reporting a successful write', async (
   }
 });
 
-const diagnosisId = 'diagnosis-ref';
+const diagnosisId = '9';
 const target = { outageId, assignmentId, diagnosisId };
 const stored = Object.freeze({ ...target, ...body, token, assignmentStatus: 'Accepted' });
 
-const categoryRequest = { user, params: target, body: { root_cause_category_id: 3 } };
+const categoryRequest = { user, params: target, body: { root_cause_category_id: '3' } };
 
 function rootCauseFixture(t, overrides = {}) {
   const deps = {
@@ -285,9 +285,9 @@ test('root-cause updates send only the new reference and preserve diagnosis and 
   await f.run();
   assert.deepEqual(f.authorizeRootCause.mock.calls[0].arguments, [user, target]);
   assert.deepEqual(f.readRootCauseContext.mock.calls[0].arguments, [target, scope]);
-  assert.deepEqual(f.validateCategories.mock.calls[0].arguments, ['Electrical Fault', 3, scope]);
+  assert.deepEqual(f.validateCategories.mock.calls[0].arguments, ['Electrical Fault', '3', scope]);
   assert.equal(f.commitRootCause.mock.callCount(), 1);
-  assert.deepEqual(f.commitRootCause.mock.calls[0].arguments, [target, 3, user.user_id, token, scope]);
+  assert.deepEqual(f.commitRootCause.mock.calls[0].arguments, [target, '3', user.user_id, token, scope]);
   assert.equal(f.res.statusCode, 200);
   assert.deepEqual(f.res.body, { success: true, message: 'Root-cause category updated.', data: null });
 });
@@ -445,7 +445,7 @@ for (const [label, fields] of [
   ['actor spoofing', { recorded_by: 999 }],
   ['diagnosis edits', { diagnosis_details: 'overwrite' }],
   ['category edits', { fault_category: 'overwrite' }],
-  ['root cause edits', { root_cause_category_id: 3 }],
+  ['root cause edits', { root_cause_category_id: '3' }],
   ['restoration', { to_status: 'Restored' }],
   ['closure', { status: 'Closed' }],
 ]) {

@@ -18,6 +18,37 @@ entries for the persistence adapter. The other nine operations are in the
 [crew](controllers/crew-assignment.controller.js) and
 [diagnosis](controllers/diagnosis.controller.js) controllers.
 
+### Phase 7.3 controller contract
+
+All 17 handlers require the actor from `authenticate` at `req.user.user_id`.
+Missing or invalid identity returns 401. There is no legacy `id` fallback.
+Use canonical decimal strings from `"1"` through `"9223372036854775807"`
+for internal user, outage, assignment, crew, diagnosis, root-cause category
+and affected resource IDs. Reject numbers, signs, whitespace and leading zeros.
+The proposed paths use internal IDs. Keep the public UUID `outage_reference`
+separate. Confirm this convention and the following two POST bodies with the team.
+
+- `/api/outages/:outageId/affected/:resource/:resourceId`
+- `/api/outages/:outageId/crew-assignments/:assignmentId/accept`
+
+Send exactly `{}` with no query parameters. Use the session cookie, exact
+`Origin` matching `FRONTEND_URL`, `Content-Type: application/json` and
+`X-GridWatch-Request: 1`. Apply `trustedRequest` on writes. Examples elsewhere
+may omit headers for brevity.
+
+| Operation | Required authorization result |
+| --- | --- |
+| List, detail and three histories | `{ allowed: true, scope, project }` with a callable safe projection |
+| Assessment, association, four crew writes and three diagnosis writes | `{ allowed: true, scope }` |
+| Status and classification | Literal `true` for the action and separately for applicable field assignment checks |
+| Registration | Require `outages.create` for New. Reserve `outages.submit_report` for New to Reported |
+
+The shared read adapters require request-local symbol scopes. Controller checks alone also accept nonempty plain objects.
+Structural checks cannot prove that an adapter restricts rows. Phase 7.2
+relationship evidence alone grants no access. Production adapters must enforce
+permissions, record scope, membership and workflow policy, recheck under the
+write transaction and project safe fields. No Administrator bypass applies.
+
 All 17 operations use the [approved authentication contract](../../../AUTH_INTEGRATION.md).
 Run `authenticate` before each handler. The shared helper reads only
 `req.user.user_id`, a positive decimal string from `"1"` to `"9223372036854775807"`
@@ -124,8 +155,8 @@ reading and writing.
   access. An accepted assignment on its own grants no permission.
 - Agree how to audit authenticated actor, record, action, transition, time,
   required reason and approval reference for sensitive writes. Workflow
-  history and security audit have separate purposes. No shared audit hook
-  is wired here. Recheck approval separation using the stored submitter.
+  history and security audit have separate purposes. Registration accepts a transactional audit callback.
+  Audit storage remains pending. Recheck approval separation using the stored submitter.
 
 ### Entire team — decisions before production
 
@@ -141,7 +172,7 @@ sections below give their own readiness checks.
 
 | Operation | Required before production |
 | --- | --- |
-| Register | Connect the create permission, registration policy and audit storage. Verify rollback in PostgreSQL. |
+| Register | Provide approved audit storage. The unmounted router checks outages.create and requires audit confirmation. |
 | List | Connect the approved scope resolver and verify scoped counts and pages in PostgreSQL. |
 | Details | Connect trusted record authorization and verify overview queries in PostgreSQL. |
 | Classify | Decide whether to expose a separate route and align permissions with status and assessment writes. |
@@ -158,8 +189,7 @@ conflict checks. Keep those responses consistent when wiring the adapters.
 
 ## Shared request and error handling
 
-Use JSON. Treat `:outageId` as an opaque reference from the API. Its type
-and response key need schema approval. For each item request the server
+Use JSON. Use an internal BIGINT string for `:outageId`. For each item request the server
 should resolve the outage and check access. No query parameters are defined
 unless listed. All operations depend on verified identity and authorization.
 
@@ -222,7 +252,7 @@ DataSource. Inject `createPersistOutage(authorizeRegistration)` into the control
 Before mounting, require trusted requests, authentication and `outages.create`.
 The injected policy must check registration access in the transaction using
 `(manager, reporterId, preparedData)`. Only explicit true permits a write.
-Shared scope policy wiring and persistent audit logging remain pending.
+See the unmounted router contract in [AUTH_INTEGRATION.md](../../../AUTH_INTEGRATION.md). Persistent audit storage remains pending.
 
 One READ COMMITTED transaction saves the outage with a generated UUID and
 status New, then inserts initial history from null to New with the same reporter
@@ -533,7 +563,7 @@ contract before mounting. Example 200
 
 `POST /api/outages/:outageId/affected/:resource/:resourceId` requests one
 association. The unmounted `associateAffectedResourceController` accepts
-path parameters only. A body or query parameters return 400. Authentication
+path parameters and `{}`. Other bodies or query parameters return 400. Authentication
 is required (401). The actor comes exclusively from the verified context.
 
 | Resource segment | Existing infrastructure | Outage support |
@@ -769,13 +799,13 @@ Proposed `POST /api/outages/:outageId/crew-assignments`. The
 and unmounted. Example request using an illustrative crew identifier
 
 ```json
-{"crew_id":5}
+{"crew_id":"5"}
 ```
 
 Example 201 after a confirmed commit
 
 ```json
-{"success":true,"message":"Crew assigned.","data":{"crew_id":5,"status":"Pending"}}
+{"success":true,"message":"Crew assigned.","data":{"crew_id":"5","status":"Pending"}}
 ```
 
 ### Request and workflow
@@ -818,14 +848,19 @@ Database rollback and concurrency require integration tests.
 
 Proposed `POST /api/outages/:outageId/crew-assignments/:assignmentId/accept`.
 The controller is unit tested and unmounted. Example with illustrative IDs
-and no body or query parameters
+and an empty JSON object without query parameters
 
 ```http
 POST /api/outages/21/crew-assignments/8/accept HTTP/1.1
 Host: localhost
+Origin: http://localhost:5173
+Content-Type: application/json
+X-GridWatch-Request: 1
+
+{}
 ```
 
-Send authentication using the team's approved transport once available.
+Send the authenticated session cookie and substitute the configured frontend origin.
 Example 200 after commit
 
 ```json
@@ -913,13 +948,13 @@ The path identifies the rejected assignment. Send only the replacement
 crew ID in the body. No query parameters are accepted. Example request
 
 ```json
-{"crew_id":5}
+{"crew_id":"5"}
 ```
 
 Example 201 after commit
 
 ```json
-{"success":true,"message":"Crew reassigned.","data":{"crew_id":5,"status":"Pending"}}
+{"success":true,"message":"Crew reassigned.","data":{"crew_id":"5","status":"Pending"}}
 ```
 
 The unmounted `reassignCrewController` shares initial assignment validation,
@@ -1157,7 +1192,7 @@ the proposed endpoint
 Example request with an illustrative reference
 
 ```json
-{"root_cause_category_id":3}
+{"root_cause_category_id":"3"}
 ```
 
 Example 200 after confirmed persistence

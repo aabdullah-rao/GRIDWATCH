@@ -1,3 +1,4 @@
+import { CreateAuditLogs1797897600000 } from '../src/database/proposals/1797897600000-CreateAuditLogs.js';
 import assert from 'node:assert/strict';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
@@ -9,7 +10,7 @@ import Role from '../src/database/entities/role.entity.js';
 import Permission from '../src/database/entities/permission.entity.js';
 import RolePermission from '../src/database/entities/role-permission.entity.js';
 import { seedPermissions } from '../src/database/seeds/permissions.seed.js';
-import { createFirstAdmin } from '../src/services/provisioning.service.js';
+import { createFirstAdmin, createEmployee } from '../src/services/provisioning.service.js';
 import { verifyCredentials } from '../src/services/auth.service.js';
 import { signToken } from '../src/utils/jwt.js';
 
@@ -134,6 +135,15 @@ test('transactional bootstrap and protected employee provisioning', async t => {
       assert.equal(events.length, 0);
     });
 
+    await t.test('a stale Administrator cannot provision after revocation', async () => {
+      for (const grant of grants) {
+        await tx.delete(RolePermission, grant);
+        await assert.rejects(createEmployee(employee, tx, admin.user_id), { status: 403 });
+        await tx.insert(RolePermission, { ...grant });
+      }
+      assert.equal(await tx.existsBy(User, { email: employee.email }), false);
+    });
+
     const staff = await post({ ...employee, email: ' ' + employee.email + ' ' }, 201);
     await t.test('only safe fields and event metadata leave the service; credentials authenticate', async () => {
       const expected = await tx.findOneByOrFail(Role, { role_name: employee.role_name });
@@ -178,6 +188,28 @@ test('transactional bootstrap and protected employee provisioning', async t => {
         assert.equal(user.role.role_name, role_name);
       }
       assert.equal(events.length, 5);
+    });
+
+    await t.test('mandatory employee audit is atomic and contains no account details', async () => {
+      const migration = new CreateAuditLogs1797897600000();
+      const input = { ...employee, email: randomUUID() + '@example.test', employee_no: null };
+      env.AUDIT_REQUIRED = true;
+      try {
+        await migration.up(runner);
+        const created = await post(input, 201);
+        const [row] = await tx.query('SELECT * FROM audit_logs');
+        assert.deepEqual(Object.keys(row).sort(), ['action', 'actor_id', 'audit_id', 'occurred_at', 'target_id']);
+        assert.equal(row.actor_id, admin.user_id);
+        assert.equal(row.target_id, created.user_id);
+        assert.equal(row.action, 'users.create');
+        await post(input, 409);
+        assert.equal((await tx.query('SELECT * FROM audit_logs')).length, 1);
+        await migration.down(runner);
+        const failed = { ...input, email: randomUUID() + '@example.test' };
+        await post(failed, 500);
+        assert.equal(await tx.existsBy(User, { email: failed.email }), false);
+        assert.equal(events.length, 6);
+      } finally { env.AUDIT_REQUIRED = false; }
     });
   } finally {
     await runner.rollbackTransaction();

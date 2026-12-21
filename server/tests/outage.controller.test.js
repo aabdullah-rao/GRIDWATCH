@@ -422,7 +422,7 @@ for (const [scenario, rows, status] of [['empty history', [], 200], ['missing ou
 
 const token = Symbol('snapshot');
 const target = { ...params, resource: 'zones', resourceId: '9007199254740993' };
-const associationRequest = { user, params: target };
+const associationRequest = { user, body: {}, params: target };
 const available = { outageExists: true, resourceExists: true, linked: false, token };
 
 function associationFixture(t, {
@@ -445,7 +445,7 @@ for (const resource of ['zones', 'assets']) {
   test('association uses the scoped ' + resource + ' adapter and authenticated actor', async (t) => {
     const f = associationFixture(t, { resource });
     const link = { ...target, resource };
-    await f.run({ user, params: link });
+    await f.run({ user, body: {}, params: link });
     assert.deepEqual(f.authorizeAssociation.mock.calls[0].arguments, [user, link]);
     assert.deepEqual(f.read.mock.calls[0].arguments, [link, scope]);
     assert.equal(f.commit.mock.callCount(), 1);
@@ -794,7 +794,7 @@ for (const [status, target] of [
   });
 }
 
-const fieldAssignment = { outageId: params.outageId, assignmentId: 'assignment-1', status: 'Accepted' };
+const fieldAssignment = { outageId: params.outageId, assignmentId: '8', status: 'Accepted' };
 const fieldSteps = [
   ['Crew Assigned', 'Response In Progress'],
   ['Response In Progress', 'Repair In Progress'],
@@ -870,17 +870,17 @@ test('crew rejection allows returning to Awaiting Crew and cannot cancel the out
   const commitRejection = t.mock.fn(async () => 'committed');
   const handler = rejectCrewAssignmentController({
     isValidId,
-    isValidAssignmentId: id => id === 'previous',
+    isValidAssignmentId: id => id === '8',
     authorizeRejection: async () => ({ allowed: true, scope }),
     readRejection: async () => ({
-      ...params, assignmentId: 'previous', status: 'Pending', token,
+      ...params, assignmentId: '8', status: 'Pending', token,
       outageStatus: 'Crew Assigned', returnToAwaitingCrew: true,
     }),
     commitRejection,
   });
   const res = makeResponse();
   await handler({
-    user, params: { ...params, assignmentId: 'previous' }, body: { rejection_reason: 'Unsafe site' },
+    user, params: { ...params, assignmentId: '8' }, body: { rejection_reason: 'Unsafe site' },
   }, res, assert.fail);
   assert.equal(res.statusCode, 200);
   assert.equal(commitRejection.mock.callCount(), 1);

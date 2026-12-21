@@ -9,8 +9,8 @@ import {
 } from '../src/modules/outages/controllers/crew-assignment.controller.js';
 
 const user = { user_id: '7' };
-const outageId = 'outage-ref';
-const crewId = 5;
+const outageId = '21';
+const crewId = '5';
 const scope = Symbol('authorized pair');
 const token = Symbol('revision');
 const request = { user, params: { outageId }, body: { crew_id: crewId } };
@@ -41,7 +41,7 @@ function makeResponse() {
   };
 }
 
-const assignmentId = 'assignment-ref';
+const assignmentId = '8';
 
 const historyRequest = { user, params: { outageId } };
 const historyGrant = { allowed: true, scope, project: entries => entries };
@@ -63,8 +63,8 @@ test('assignment history includes visible previous assignments, rejection, repla
   const entries = [
     { assignmentId, to_status: 'Pending' },
     { assignmentId, from_status: 'Pending', to_status: 'Rejected' },
-    { assignmentId: 'new', previousId: assignmentId, to_status: 'Pending' },
-    { assignmentId: 'new', from_status: 'Pending', to_status: 'Accepted' },
+    { assignmentId: '10', previousId: assignmentId, to_status: 'Pending' },
+    { assignmentId: '10', from_status: 'Pending', to_status: 'Accepted' },
   ];
   const f = historyFixture(t, async () => [...entries, { assignmentId: 'hidden' }], {
     ...historyGrant, project: rows => rows.filter(row => row.assignmentId !== 'hidden'),
@@ -139,7 +139,7 @@ test('assignment history forwards persistence failures without exposing a respon
 
 const replacementRequest = { ...request, params: { outageId, assignmentId } };
 const previous = Object.freeze({
-  outageId, assignmentId, crewId: 3, status: 'Rejected', replaced: false,
+  outageId, assignmentId, crewId: '3', status: 'Rejected', replaced: false,
   rejection_reason: 'Unsafe site',
 });
 const replacementSnapshot = { ...snapshot, previous };
@@ -259,7 +259,7 @@ test('reassignment forwards storage errors and requires an explicit commit', asy
   }
 });
 
-const acceptRequest = { user, params: { outageId, assignmentId } };
+const acceptRequest = { user, body: {}, params: { outageId, assignmentId } };
 const pending = { outageId, assignmentId, status: 'Pending', token };
 
 const rejectRequest = { user, params: { outageId, assignmentId }, body: { rejection_reason: ' Unsafe site ' } };

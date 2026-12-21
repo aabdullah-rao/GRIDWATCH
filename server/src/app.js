@@ -11,8 +11,10 @@ import infrastructureLookups from './routes/infrastructure-lookup.routes.js';
 import healthRoutes from './routes/health.routes.js';
 import notFound from './middleware/notFound.middleware.js';
 import errorHandler from './middleware/error.middleware.js';
+import { writeAudit } from './services/audit.service.js';
 
 const app = express();
+if (env.AUDIT_REQUIRED) app.locals.employeeAudit = writeAudit;
 
 app.use(helmet());
 app.use('/api/auth', (req, res, next) => {

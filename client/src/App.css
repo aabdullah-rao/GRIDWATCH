@@ -217,3 +217,37 @@
   .sidebar .brand .icon { width: 2.1em; height: 2.1em; }
   .header__menu-toggle, .sidebar__close { display: none; }
 }
+
+.session-status {
+  min-height: 100dvh;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: .75rem;
+  padding: var(--gutter);
+  text-align: center;
+}
+
+.session-status--inline { min-height: 16rem; }
+.session-status :is(h1, h2, p) { margin: 0; }
+.session-status .primary-action { cursor: pointer; }
+.header__account { display: flex; align-items: center; gap: .75rem; }
+.header__identity { display: grid; gap: .1rem; font-size: var(--text-small); max-width: 15rem; }
+.header__identity span { color: var(--text-secondary); }
+.header__sign-out {
+  min-height: var(--target-size);
+  padding: .4rem .85rem;
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--brand-text);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.header__auth-error { flex-basis: 100%; margin: 0; color: var(--outages); font-size: var(--text-small); }
+.header__sign-out:disabled, .login-form .primary-action:disabled { opacity: .65; cursor: wait; }
+
+@media (max-width: 42rem) {
+  .header__account { width: 100%; justify-content: space-between; }
+}

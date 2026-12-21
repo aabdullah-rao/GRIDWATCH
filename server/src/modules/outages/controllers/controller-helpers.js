@@ -1,20 +1,20 @@
 import { validListFields } from '../validators/outage.validator.js';
+import { isValidId } from '../../../utils/id.js';
 
-export const validBigIntId = (id) => {
-  if (typeof id !== 'string' || !/^[1-9]\d{0,18}$/.test(id)) return false;
-  return BigInt(id) <= 9223372036854775807n;
-};
+export { isValidId as validBigIntId };
 
 export const getUserId = (req) => {
   const id = req.user?.user_id;
-  return validBigIntId(id) ? id : null;
+  return isValidId(id) ? id : null;
 };
+
+export { hasEmptyJsonBody } from '../../../middleware/outage-json.middleware.js';
 
 export const reject = (res, status, message) =>
   res.status(status).json({ success: false, message, data: null });
 
-export const validOutageId = async (id, isValidId) =>
-  typeof id === 'string' && id.trim() !== '' && (await isValidId(id)) === true;
+export const validOutageId = async (id, validate) =>
+  isValidId(id) && (await validate(id)) === true;
 
 export { validOutageId as validPathId };
 
@@ -37,9 +37,19 @@ export const readController = (handle, validateQuery) => async (req, res, next) 
   }
 };
 
-// Each grant supplies a mandatory read scope and a safe response projection.
-export const hasAccess = (grant) =>
-  grant?.allowed === true && grant.scope != null && typeof grant.project === 'function';
+// The adapter owns scope semantics. Reject absent or structurally empty scopes.
+const record = value => value != null && typeof value === 'object' &&
+  Object.getPrototypeOf(value) === Object.prototype;
+
+export const hasWriteAccess = grant => {
+  if (!record(grant) || !Object.hasOwn(grant, 'allowed') || grant.allowed !== true ||
+      !Object.hasOwn(grant, 'scope')) return false;
+  const { scope } = grant;
+  return typeof scope === 'symbol' || (record(scope) && Object.keys(scope).length > 0);
+};
+
+export const hasAccess = grant =>
+  hasWriteAccess(grant) && Object.hasOwn(grant, 'project') && typeof grant.project === 'function';
 
 export const historyController = ({ isValidId, authorizeHistory, readHistory, requireVisibleHistory }, fields, message) =>
   readController(async (req, res) => {
@@ -69,6 +79,7 @@ const historyEntry = (entry, fields) => {
   const result = {};
   for (const key of fields) {
     const value = entry[key];
+    if (key.endsWith('Id') && value !== null && !isValidId(value)) continue;
     if (value === null || typeof value === 'string') result[key] = value;
   }
   return result;
@@ -87,7 +98,7 @@ export function utcTimestamp(created) {
 }
 
 export function outageOverview(row) {
-  if (!validBigIntId(row?.outage_id) || typeof row.outage_reference !== 'string' ||
+  if (!isValidId(row?.outage_id) || typeof row.outage_reference !== 'string' ||
       !row.outage_reference.trim() || !validListFields(row)) {
     throw new TypeError('Invalid outage overview.');
   }

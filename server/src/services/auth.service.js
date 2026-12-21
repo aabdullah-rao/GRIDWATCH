@@ -6,13 +6,17 @@ import RolePermission from '../database/entities/role-permission.entity.js';
 
 let dummyHash;
 
-export function validCredentials(email, password) {
-  if (typeof email !== 'string' || !isValidPassword(password)) return false;
+export function validEmail(email) {
+  if (typeof email !== 'string') return false;
   const address = email.trim();
   if (address.length > 254 || /[\x00-\x1f\x7f]/.test(address) || !/^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/.test(address)) {
     return false;
   }
   return true;
+}
+
+export function validCredentials(email, password) {
+  return isValidPassword(password) && validEmail(email);
 }
 
 export async function verifyCredentials(email, password, manager = db) {
@@ -51,23 +55,24 @@ function activeProfile(user) {
   };
 }
 
-export async function currentUser(userId) {
-  const user = await userWithRole(db)
-    .where('u.user_id = :userId', { userId })
-    .getOne();
+export async function currentUser(userId, manager = db, lock = false) {
+  const query = userWithRole(manager).where('u.user_id = :userId', { userId });
+  if (lock) query.setLock('pessimistic_read');
+  const user = await query.getOne();
   const profile = activeProfile(user);
-  return profile ? withPermissions(profile) : null;
+  return profile ? withPermissions(profile, manager, lock) : null;
 }
 
-export async function withPermissions(profile) {
+export async function withPermissions(profile, manager = db, lock = false) {
   const roleId = profile.role.role_id;
-  const rows = await db.getRepository(RolePermission)
+  const query = manager.getRepository(RolePermission)
     .createQueryBuilder('mapping')
     .innerJoin('mapping.permission', 'permission')
     .select('permission.permission_key', 'key')
     .where('mapping.role_id = :roleId', { roleId })
-    .orderBy('permission.permission_key', 'ASC')
-    .getRawMany();
+    .orderBy('permission.permission_key', 'ASC');
+  if (lock) query.setLock('pessimistic_read');
+  const rows = await query.getRawMany();
   return { ...profile, permissions: rows.map(row => row.key) };
 }
 

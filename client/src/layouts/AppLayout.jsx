@@ -15,6 +15,7 @@ function restoreHiddenFocus(element, toggle) {
 
 export default function AppLayout() {
   const [isMobileOpen, setMobileOpen] = useState(false);
+  const administration = useMatch('/administration');
   const crews = useMatch('/field-crews');
   const assets = useMatch('/assets');
   const outages = useMatch('/outages');
@@ -49,7 +50,7 @@ export default function AppLayout() {
     >
       <a className="skip-link" href="#main">Skip to content</a>
       <Header
-        title={crews ? 'Field Crews' : assets ? 'Assets Management' : outages ? 'Outages' : serviceAreas ? 'Service Areas' : 'Dashboard'}
+        title={administration ? 'Administration' : crews ? 'Field Crews' : assets ? 'Assets Management' : outages ? 'Outages' : serviceAreas ? 'Service Areas' : 'Dashboard'}
         menuButtonRef={menuButton}
         isMobileOpen={isMobileOpen}
         onMenuToggle={() => setMobileOpen((open) => !open)}

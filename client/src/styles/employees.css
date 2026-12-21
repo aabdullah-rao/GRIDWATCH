@@ -1,0 +1,32 @@
+.employees .areas__filters { flex-wrap: wrap; }
+.employees .areas__search { flex-basis: 16rem; }
+.employees .areas__filters select { width: auto; max-width: 100%; }
+.employees .areas__table th:nth-child(3) { width: auto; }
+.employees .areas__table td p { margin-top: .3rem; }
+.employees .employee-notice {
+  margin-bottom: 1rem;
+  padding: .85rem 1rem;
+  color: var(--selected-text);
+  background: var(--selected);
+  border-radius: var(--radius-control);
+}
+.employees button:disabled, .employee-dialog button:disabled { opacity: .55; cursor: not-allowed; }
+.employee-dialog .area-details dd { margin: .25rem 0 0; color: var(--text-secondary); }
+.employee-dialog > .area-form__footer { padding: var(--gap); flex-wrap: wrap; }
+.employee-dialog select {
+  width: 100%;
+  min-height: var(--target-size);
+  margin-top: .5rem;
+  padding: .65rem .9rem;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--control-border);
+  background: var(--header);
+  color: var(--text);
+  font: inherit;
+  font-weight: 400;
+}
+@container (max-width: 30rem) {
+  .employees .areas__search { flex-basis: auto; }
+  .employees .areas__filters select { width: 100%; }
+  .employees .areas__pagination { flex-wrap: wrap; }
+}

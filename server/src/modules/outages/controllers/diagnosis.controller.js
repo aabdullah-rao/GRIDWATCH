@@ -1,6 +1,6 @@
 import { historyFields } from '../validators/diagnosis.validator.js';
 import { prepareDiagnosisData } from '../services/diagnosis.service.js';
-import { getUserId, reject, validPathId, validBigIntId, readController, hasAccess } from './controller-helpers.js';
+import { getUserId, reject, hasWriteAccess, validPathId, validBigIntId, readController, hasAccess } from './controller-helpers.js';
 
 // Only the scoped read can establish acceptance for the requested assignment.
 function hasAcceptedAssignment(context) {
@@ -29,6 +29,7 @@ export const recordDiagnosisController = ({
 
     const body = req.body;
     if (!body || typeof body !== 'object' || Array.isArray(body) ||
+        (body.root_cause_category_id != null && !validBigIntId(body.root_cause_category_id)) ||
         Object.keys(body).some(key => !diagnosisFields.includes(key)) ||
         Object.keys(req.query ?? {}).length) {
       return reject(res, 400, 'Supply only diagnosis fields in the request body.');
@@ -40,7 +41,7 @@ export const recordDiagnosisController = ({
     if (!prepared.success) return reject(res, 400, prepared.errors.join(' '));
 
     const grant = await authorizeDiagnosis(req.user, outageId, assignmentId);
-    if (grant?.allowed !== true || grant.scope == null) {
+    if (!hasWriteAccess(grant)) {
       return reject(res, 403, 'Access denied.');
     }
 
@@ -116,8 +117,7 @@ export const getDiagnosisHistoryController = ({
     for (const field of historyFields) {
       if (!permittedFields.has(field)) continue;
       const value = entry[field];
-      if (value === null || typeof value === 'string' ||
-          (field === 'root_cause_category_id' && Number.isSafeInteger(value))) {
+      if (value === null || (field === 'root_cause_category_id' ? validBigIntId(value) : typeof value === 'string')) {
         item[field] = value;
       }
     }
@@ -157,7 +157,7 @@ export const recordRepairActivityController = ({
 
     const target = { outageId, assignmentId, diagnosisId };
     const grant = await authorizeRepair(req.user, target);
-    if (grant?.allowed !== true || grant.scope == null) {
+    if (!hasWriteAccess(grant)) {
       return reject(res, 403, 'Access denied.');
     }
     const context = await readRepairContext(target, grant.scope);
@@ -229,14 +229,13 @@ export const updateRootCauseController = ({
       return reject(res, 400, 'Supply only root_cause_category_id.');
     }
     const categoryId = body.root_cause_category_id;
-    if (categoryId == null || typeof categoryId === 'object' || typeof categoryId === 'boolean' ||
-        (typeof categoryId === 'string' && !categoryId.trim())) {
+    if (!validBigIntId(categoryId)) {
       return reject(res, 400, 'Supply a root-cause category reference.');
     }
 
     const target = { outageId, assignmentId, diagnosisId };
     const grant = await authorizeRootCause(req.user, target);
-    if (grant?.allowed !== true || grant.scope == null) {
+    if (!hasWriteAccess(grant)) {
       return reject(res, 403, 'Access denied.');
     }
     const context = await readRootCauseContext(target, grant.scope);
