@@ -1,4 +1,7 @@
+import { validListFields } from '../validators/outage.validator.js';
 import { isValidId } from '../../../utils/id.js';
+
+export { isValidId as validBigIntId };
 
 export const getUserId = (req) => {
   const id = req.user?.user_id;
@@ -18,13 +21,18 @@ export const validOutageId = async (id, validate) =>
 
 export { validOutageId as validPathId };
 
-export const readController = (handle) => async (req, res, next) => {
+export const readController = (handle, validateQuery) => async (req, res, next) => {
   try {
     if (getUserId(req) === null) {
       return reject(res, 401, 'Authentication required.');
     }
-    if (req.body != null || Object.keys(req.query ?? {}).length) {
+    if (req.body != null || (!validateQuery && Object.keys(req.query ?? {}).length)) {
       return reject(res, 400, 'No body or query parameters expected.');
+    }
+    if (validateQuery) {
+      const options = validateQuery(req.query);
+      if (!options) return reject(res, 400, 'Invalid outage list query.');
+      return await handle(req, res, options);
     }
     return await handle(req, res);
   } catch (error) {
@@ -46,7 +54,7 @@ export const hasWriteAccess = grant => {
 export const hasAccess = grant =>
   hasWriteAccess(grant) && Object.hasOwn(grant, 'project') && typeof grant.project === 'function';
 
-export const historyController = ({ isValidId, authorizeHistory, readHistory }, fields, message) =>
+export const historyController = ({ isValidId, authorizeHistory, readHistory, requireVisibleHistory }, fields, message) =>
   readController(async (req, res) => {
     const id = req.params?.outageId;
     if (!(await validOutageId(id, isValidId))) {
@@ -58,8 +66,10 @@ export const historyController = ({ isValidId, authorizeHistory, readHistory }, 
     const entries = await readHistory(id, grant.scope);
     if (entries == null) return reject(res, 404, 'Outage not found.');
     if (!Array.isArray(entries)) throw new TypeError('Invalid history result.');
+    const hadEntries = entries.length > 0;
     const visible = await grant.project(entries);
     if (!Array.isArray(visible)) throw new TypeError('Invalid history projection.');
+    if (requireVisibleHistory && hadEntries && !visible.length) return reject(res, 403, 'Access denied.');
     return res.status(200).json({
       success: true,
       message,
@@ -77,3 +87,32 @@ const historyEntry = (entry, fields) => {
   }
   return result;
 };
+
+export function utcTimestamp(created) {
+  if (!(created instanceof Date) &&
+      (typeof created !== 'string' || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d{1,3})?Z$/.test(created))) {
+    throw new TypeError('Invalid outage timestamp.');
+  }
+  const timestamp = new Date(created).toISOString();
+  if (typeof created === 'string' && !timestamp.startsWith(created.slice(0, 19))) {
+    throw new TypeError('Invalid outage timestamp.');
+  }
+  return timestamp;
+}
+
+export function outageOverview(row) {
+  if (!isValidId(row?.outage_id) || typeof row.outage_reference !== 'string' ||
+      !row.outage_reference.trim() || !validListFields(row)) {
+    throw new TypeError('Invalid outage overview.');
+  }
+
+  return {
+    outage_id: row.outage_id,
+    outage_reference: row.outage_reference,
+    outage_type: row.outage_type,
+    priority: row.priority,
+    severity: row.severity,
+    current_status: row.current_status,
+    created_at: utcTimestamp(row.created_at),
+  };
+}

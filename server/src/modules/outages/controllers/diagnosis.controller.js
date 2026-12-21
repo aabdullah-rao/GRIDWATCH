@@ -1,6 +1,6 @@
-import { isValidId as validBigint } from '../../../utils/id.js';
+import { historyFields } from '../validators/diagnosis.validator.js';
 import { prepareDiagnosisData } from '../services/diagnosis.service.js';
-import { getUserId, reject, hasWriteAccess, validPathId, readController, hasAccess } from './controller-helpers.js';
+import { getUserId, reject, hasWriteAccess, validPathId, validBigIntId, readController, hasAccess } from './controller-helpers.js';
 
 // Only the scoped read can establish acceptance for the requested assignment.
 function hasAcceptedAssignment(context) {
@@ -29,7 +29,7 @@ export const recordDiagnosisController = ({
 
     const body = req.body;
     if (!body || typeof body !== 'object' || Array.isArray(body) ||
-        (body.root_cause_category_id != null && !validBigint(body.root_cause_category_id)) ||
+        (body.root_cause_category_id != null && !validBigIntId(body.root_cause_category_id)) ||
         Object.keys(body).some(key => !diagnosisFields.includes(key)) ||
         Object.keys(req.query ?? {}).length) {
       return reject(res, 400, 'Supply only diagnosis fields in the request body.');
@@ -80,13 +80,9 @@ export const recordDiagnosisController = ({
 const repairFields = ['repair_activity', 'repair_started_at', 'repair_completed_at'];
 
 // Only return permitted diagnosis and repair values, never raw technician records.
-const historyFields = [
-  'fault_category', 'root_cause_category_id', 'diagnosis_details', 'arrived_at',
-  'diagnosed_at', 'repair_activity', 'repair_started_at', 'repair_completed_at',
-];
-
 export const getDiagnosisHistoryController = ({
-  isValidId, isValidAssignmentId, authorizeDiagnosisHistory, readDiagnosisHistory,
+  isValidId = validBigIntId, isValidAssignmentId = validBigIntId,
+  authorizeDiagnosisHistory, readDiagnosisHistory,
 }) => readController(async (req, res) => {
   const { outageId, assignmentId } = req.params ?? {};
   if (!(await validPathId(outageId, isValidId))) {
@@ -110,6 +106,8 @@ export const getDiagnosisHistoryController = ({
       return reject(res, 404, 'Assignment not found for this outage.');
     }
   }
+  const hadEntries = result.entries.length > 0;
+  const permittedFields = new Set(result.entries.flatMap(entry => Object.keys(entry)));
   const visible = await grant.project(result.entries);
   if (!Array.isArray(visible)) throw new TypeError('Invalid diagnosis history projection.');
 
@@ -117,13 +115,15 @@ export const getDiagnosisHistoryController = ({
   for (const entry of visible) {
     const item = {};
     for (const field of historyFields) {
+      if (!permittedFields.has(field)) continue;
       const value = entry[field];
-      if (value === null || (field === 'root_cause_category_id' ? validBigint(value) : typeof value === 'string')) {
+      if (value === null || (field === 'root_cause_category_id' ? validBigIntId(value) : typeof value === 'string')) {
         item[field] = value;
       }
     }
     if (Object.keys(item).length) data.push(item);
   }
+  if (hadEntries && !data.length) return reject(res, 403, 'Access denied.');
   return res.status(200).json({
     success: true, message: 'Diagnosis and repair history retrieved.', data,
   });
@@ -229,7 +229,7 @@ export const updateRootCauseController = ({
       return reject(res, 400, 'Supply only root_cause_category_id.');
     }
     const categoryId = body.root_cause_category_id;
-    if (!validBigint(categoryId)) {
+    if (!validBigIntId(categoryId)) {
       return reject(res, 400, 'Supply a root-cause category reference.');
     }
 

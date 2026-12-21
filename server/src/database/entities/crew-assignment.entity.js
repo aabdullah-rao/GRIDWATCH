@@ -11,6 +11,7 @@ export default new EntitySchema({
   columns: {
     crew_assignment_id: { type: 'bigint', primary: true, generated: 'identity', generatedIdentity: 'ALWAYS' },
     outage_id: { type: 'bigint' },
+    previous_assignment_id: { type: 'bigint', nullable: true },
     crew_id: { type: 'bigint' },
     assigned_by: { type: 'bigint' },
     acting_user_id: { type: 'bigint', nullable: true },
@@ -21,6 +22,9 @@ export default new EntitySchema({
     withdrawn_at: { type: 'timestamptz', nullable: true },
     completed_at: { type: 'timestamptz', nullable: true },
     created_at: { type: 'timestamptz', default: () => 'now()' },
+    // Automatic increments alone cannot prevent lost updates. Persistence adapters
+    // must match the expected version and increment it in the same UPDATE.
+    version: { type: 'integer', version: true, nullable: false, default: 1 },
   },
   relations: {
     outage: {
@@ -28,6 +32,14 @@ export default new EntitySchema({
       target: 'Outage',
       nullable: false,
       joinColumn: { name: 'outage_id', referencedColumnName: 'outage_id' },
+      onDelete: 'NO ACTION',
+    },
+    previous_assignment: {
+      type: 'many-to-one',
+      target: 'CrewAssignment',
+      createForeignKeyConstraints: false,
+      nullable: true,
+      joinColumn: { name: 'previous_assignment_id', referencedColumnName: 'crew_assignment_id' },
       onDelete: 'NO ACTION',
     },
     crew: {
@@ -52,11 +64,26 @@ export default new EntitySchema({
       onDelete: 'NO ACTION',
     },
   },
+  uniques: [
+    { columns: ['crew_assignment_id', 'outage_id'] },
+  ],
+  // Keep outage_id owned by the outage relation. The composite FK uses
+  // PostgreSQL's default MATCH SIMPLE when the assignment ID is null.
+  foreignKeys: [{
+    target: 'CrewAssignment',
+    columnNames: ['previous_assignment_id', 'outage_id'],
+    referencedColumnNames: ['crew_assignment_id', 'outage_id'],
+    onDelete: 'NO ACTION',
+    onUpdate: 'NO ACTION',
+  }],
   checks: [
+    { expression: '"previous_assignment_id" <> "crew_assignment_id"' },
+    { expression: '"version" >= 1' },
     { expression: `"assignment_status" IN (${assignmentStatuses})` },
     { expression: `"assignment_status" <> 'Rejected' OR ("rejection_reason" IS NOT NULL AND btrim("rejection_reason") <> '')` },
   ],
   indices: [
+    { columns: ['previous_assignment_id'] },
     { columns: ['outage_id', 'assigned_at'] },
     { columns: ['crew_id', 'assignment_status'] },
   ],

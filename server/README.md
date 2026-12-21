@@ -56,11 +56,19 @@ unchanged. No accounts, permissions or mappings are seeded.
 
 ## Disposable database tests
 
-Run `npm run test:database` from server after both the identity and infrastructure
-migrations have been applied to gridwatch_migration_test. The command runs the
-two test files sequentially. Avoid simultaneous invocations against this database.
-Each process overrides the database name and verifies current_database() on its
-own QueryRunner connection before writes. No .env edits are needed.
+See the [outage and crew database contract](OUTAGE_CREW_DATABASE.md) for migration 7,
+legacy diagnosis checks, versioned updates, workflow rules and rollback risks.
+
+From `server`, run `npm run test:database` sequentially after applying all seven
+migrations to a dedicated `gridwatch_migration_test`. Verify the configured host
+first. The six existing integrity suites override the database name. Avoid
+simultaneous runs against the same database.
+
+The seventh suite starts a separate disposable PostgreSQL cluster. It requires
+`initdb` and `pg_ctl` on PATH and permission to start a local server. To run
+only that suite, use `node --test test/workflow.database.test.js`.
+See [database verification](OUTAGE_CREW_DATABASE.md#15-database-verification)
+for isolation, cleanup and full backend test instructions.
 
 The identity tests run the role seeder twice. The infrastructure tests cover
 scoped uniqueness, foreign keys, numeric boundaries, defaults and precision.
@@ -212,7 +220,7 @@ proxy addresses and a shared limiter store before scaling across processes.
 
 ### Authentication tests
 
-From server, with all six migrations already applied to gridwatch_migration_test,
+From server, with all seven migrations already applied to gridwatch_migration_test,
 run the following command. Database tests check the target before fixture writes,
 roll back and check for leftover rows. No permanent test account is created.
 

@@ -30,3 +30,31 @@ test('should reject an unknown current status', () => {
 
   assert.ok(errors[0].includes('Invalid current status'));
 });
+
+test('rejects inherited property names as statuses', () => {
+  for (const name of ['constructor', '__proto__', 'toString', 'valueOf', 'hasOwnProperty']) {
+    assert.match(validateStatusTransition(name, 'Reported')[0], /Invalid current status/);
+    assert.match(validateStatusTransition('New', name)[0], /is not allowed/);
+  }
+});
+
+test('rejects non-string current statuses without converting them to keys', () => {
+  for (const value of [['New'], {}, Object.create(null), 1, true, false, null, undefined]) {
+    assert.deepEqual(validateStatusTransition(value, 'Reported'), ['Invalid current status.']);
+  }
+});
+
+test('rejects non-string next statuses without converting them to text', () => {
+  for (const value of [['Reported'], {}, Object.create(null), 1, true, false, null, undefined]) {
+    assert.deepEqual(validateStatusTransition('New', value), ['Invalid next status.']);
+  }
+});
+
+test('allows valid transitions into terminal statuses but blocks reopening', () => {
+  assert.deepEqual(validateStatusTransition('New', 'Reported'), []);
+  assert.deepEqual(validateStatusTransition('Under Review', 'Cancelled'), []);
+  assert.deepEqual(validateStatusTransition('Restored', 'Closed'), []);
+  for (const status of ['Closed', 'Cancelled']) {
+    assert.equal(validateStatusTransition(status, 'New').length, 1);
+  }
+});

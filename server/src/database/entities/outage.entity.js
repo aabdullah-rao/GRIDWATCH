@@ -32,6 +32,9 @@ export default new EntitySchema({
     created_at: { type: 'timestamptz', default: () => 'now()' },
     updated_at: { type: 'timestamptz', default: () => 'now()' },
     archived_at: { type: 'timestamptz', nullable: true },
+    // Automatic increments alone cannot prevent lost updates. Persistence adapters
+    // must match the expected version and increment it in the same UPDATE.
+    version: { type: 'integer', version: true, nullable: false, default: 1 },
   },
   relations: {
     reporter: {
@@ -64,6 +67,7 @@ export default new EntitySchema({
     },
   },
   checks: [
+    { expression: '"version" >= 1' },
     { expression: `"outage_type" IN ('planned', 'unplanned')` },
     { expression: `"priority" IN ('low', 'medium', 'high', 'critical')` },
     { expression: `"severity" IN ('minor', 'moderate', 'major', 'critical')` },

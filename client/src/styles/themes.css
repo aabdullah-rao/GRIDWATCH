@@ -32,6 +32,16 @@
   --glow: none;
 
   /* Foregrounds for operational labels and icons on card surfaces. */
+  --badge-green: #126436;
+  --badge-muted-green: #365e49;
+  --badge-yellow: #765000;
+  --badge-orange: #933900;
+  --badge-red: #a9142d;
+  --badge-blue: #07559e;
+  --badge-purple: #7125a8;
+  --badge-cyan: #006074;
+  --badge-gray: #484e5c;
+  --badge-yellow-fill: #fff0a8;
   --active-status: #126436;
   --outages: #bc1534;
   --crews: #7920c3;
@@ -68,6 +78,16 @@
   --edge: 46%;
   --glow: drop-shadow(0 0 6px currentColor);
 
+  --badge-green: #8df5ad;
+  --badge-muted-green: #add5bc;
+  --badge-yellow: #ffde76;
+  --badge-orange: #ffb16a;
+  --badge-red: #ff91a0;
+  --badge-blue: #80caff;
+  --badge-purple: #ddaaff;
+  --badge-cyan: #78eaff;
+  --badge-gray: #d1cdda;
+  --badge-yellow-fill: #49360d;
   --active-status: #76e5a7;
   --outages: #ff637e;
   --crews: #ca89ff;

@@ -1,8 +1,8 @@
 import { prepareOutageData } from '../services/outage.service.js';
 import { prepareStatusChange } from '../services/outage-status.service.js';
-import { validatePrioritySeverity } from '../validators/outage.validator.js';
+import { validatePrioritySeverity, validateListQuery } from '../validators/outage.validator.js';
 import {
-  getUserId, reject, hasWriteAccess, hasEmptyJsonBody, validOutageId, validPathId, readController, hasAccess, historyController,
+  getUserId, validBigIntId, outageOverview, reject, hasWriteAccess, hasEmptyJsonBody, validOutageId, validPathId, readController, hasAccess, historyController,
 } from './controller-helpers.js';
 
 // persistOutage receives prepared fields and resolves to the saved outage.
@@ -26,7 +26,14 @@ export const createOutageController = (persistOutage) => async (req, res, next) 
     return res.status(201).json({
       success: true,
       message: 'Outage created successfully.',
-      data: outage,
+      data: {
+        outage_id: outage.outage_id,
+        outage_reference: outage.outage_reference,
+        outage_type: outage.outage_type,
+        priority: outage.priority,
+        severity: outage.severity,
+        current_status: outage.current_status,
+      },
     });
   } catch (error) {
     next(error);
@@ -34,20 +41,32 @@ export const createOutageController = (persistOutage) => async (req, res, next) 
 };
 
 export const listOutagesController = ({ authorizeList, readList }) =>
-  readController(async (req, res) => {
+  readController(async (req, res, options) => {
     const grant = await authorizeList(req.user);
     if (!hasAccess(grant)) return reject(res, 403, 'Access denied.');
 
-    const records = await readList(grant.scope);
-    const data = await grant.project(records);
-    if (!Array.isArray(data)) throw new TypeError('Invalid outage list projection.');
-    return res.status(200).json({ success: true, message: 'Outages retrieved.', data });
-  });
+    // Both the page and count must come from the same authorized, filtered set.
+    const { page, limit, offset } = options;
+    const { records, total } = await readList(grant.scope, options);
+    if (!Number.isSafeInteger(total) || total < 0 || !Array.isArray(records)) {
+      throw new TypeError('Invalid outage list result.');
+    }
+    const expected = Math.min(limit, Math.max(0, total - offset));
+    if (records.length !== expected) throw new TypeError('Inconsistent outage page.');
+
+    const visible = await grant.project(records);
+    if (!Array.isArray(visible) || visible.length !== expected) {
+      throw new TypeError('Invalid outage list projection.');
+    }
+    const data = Array.from(visible, outageOverview);
+    const meta = { page, limit, total, totalPages: Math.ceil(total / limit) };
+    return res.status(200).json({ success: true, message: 'Outages retrieved.', data, meta });
+  }, validateListQuery);
 
 export const getOutageController = ({ isValidId, authorizeDetail, readDetail }) =>
   readController(async (req, res) => {
     const id = req.params?.outageId;
-    if (!(await validOutageId(id, isValidId))) {
+    if (!validBigIntId(id) || (isValidId !== undefined && !(await validOutageId(id, isValidId)))) {
       return reject(res, 400, 'Invalid outage identifier.');
     }
     const grant = await authorizeDetail(req.user, id);
@@ -55,13 +74,20 @@ export const getOutageController = ({ isValidId, authorizeDetail, readDetail }) 
 
     const record = await readDetail(id, grant.scope);
     if (record == null) return reject(res, 404, 'Outage not found.');
-    const data = await grant.project(record);
-    if (data == null) return reject(res, 403, 'Access denied.');
+    if (record.outage_id !== id) throw new TypeError('Unexpected outage identifier.');
+    const visible = await grant.project(record);
+    if (visible == null) return reject(res, 403, 'Access denied.');
+    if (visible.outage_id !== id) throw new TypeError('Unexpected projected outage identifier.');
+    const data = outageOverview(visible);
     return res.status(200).json({ success: true, message: 'Outage retrieved.', data });
   });
 
 export const getOutageStatusHistoryController = (deps) =>
-  historyController(deps, ['from_status', 'to_status', 'reason', 'acted_at'], 'Status history retrieved.');
+  historyController({
+    ...deps,
+    isValidId: async id => validBigIntId(id) && (deps.isValidId === undefined || await deps.isValidId(id)),
+    requireVisibleHistory: true,
+  }, ['from_status', 'to_status', 'acted_at'], 'Status history retrieved.');
 
 const affectedResources = new Set(['service-areas', 'zones', 'assets']);
 

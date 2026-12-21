@@ -1,5 +1,5 @@
 
-const allowedAssignmentStatuses = [
+export const allowedAssignmentStatuses = [
   'Pending',
   'Accepted',
   'Rejected',

@@ -10,7 +10,7 @@ const navigationGroups = [
   {
     title: 'Operations',
     items: [
-      { label: 'Outages' },
+      { label: 'Outages', to: '/outages' },
       { label: 'Field Crews' },
       { label: 'Work Orders' },
     ],
@@ -18,7 +18,7 @@ const navigationGroups = [
   {
     title: 'Infrastructure',
     items: [
-      { label: 'Assets' },
+      { label: 'Assets', to: '/assets' },
       { label: 'Service Areas', to: '/service-areas' },
       { label: 'Inspections' },
     ],
