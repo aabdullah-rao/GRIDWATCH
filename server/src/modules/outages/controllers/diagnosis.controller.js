@@ -1,5 +1,6 @@
+import { historyFields } from '../validators/diagnosis.validator.js';
 import { prepareDiagnosisData } from '../services/diagnosis.service.js';
-import { getUserId, reject, validPathId, readController, hasAccess } from './controller-helpers.js';
+import { getUserId, reject, validPathId, validBigIntId, readController, hasAccess } from './controller-helpers.js';
 
 // Only the scoped read can establish acceptance for the requested assignment.
 function hasAcceptedAssignment(context) {
@@ -78,13 +79,9 @@ export const recordDiagnosisController = ({
 const repairFields = ['repair_activity', 'repair_started_at', 'repair_completed_at'];
 
 // Only return permitted diagnosis and repair values, never raw technician records.
-const historyFields = [
-  'fault_category', 'root_cause_category_id', 'diagnosis_details', 'arrived_at',
-  'diagnosed_at', 'repair_activity', 'repair_started_at', 'repair_completed_at',
-];
-
 export const getDiagnosisHistoryController = ({
-  isValidId, isValidAssignmentId, authorizeDiagnosisHistory, readDiagnosisHistory,
+  isValidId = validBigIntId, isValidAssignmentId = validBigIntId,
+  authorizeDiagnosisHistory, readDiagnosisHistory,
 }) => readController(async (req, res) => {
   const { outageId, assignmentId } = req.params ?? {};
   if (!(await validPathId(outageId, isValidId))) {
@@ -108,6 +105,8 @@ export const getDiagnosisHistoryController = ({
       return reject(res, 404, 'Assignment not found for this outage.');
     }
   }
+  const hadEntries = result.entries.length > 0;
+  const permittedFields = new Set(result.entries.flatMap(entry => Object.keys(entry)));
   const visible = await grant.project(result.entries);
   if (!Array.isArray(visible)) throw new TypeError('Invalid diagnosis history projection.');
 
@@ -115,6 +114,7 @@ export const getDiagnosisHistoryController = ({
   for (const entry of visible) {
     const item = {};
     for (const field of historyFields) {
+      if (!permittedFields.has(field)) continue;
       const value = entry[field];
       if (value === null || typeof value === 'string' ||
           (field === 'root_cause_category_id' && Number.isSafeInteger(value))) {
@@ -123,6 +123,7 @@ export const getDiagnosisHistoryController = ({
     }
     if (Object.keys(item).length) data.push(item);
   }
+  if (hadEntries && !data.length) return reject(res, 403, 'Access denied.');
   return res.status(200).json({
     success: true, message: 'Diagnosis and repair history retrieved.', data,
   });

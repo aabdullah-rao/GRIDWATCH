@@ -12,9 +12,9 @@ function deny() {
 }
 
 // Only a trusted policy can confirm full disclosure for this outage and section.
-export async function requireSectionAccess(manager, scope, id, section, authorize, keys) {
+export async function requireSectionAccess(manager, scope, id, section, authorize, keys, ...context) {
   if (typeof authorize !== 'function') deny();
-  const grant = await authorize(manager, scope, id, section);
+  const grant = await authorize(manager, scope, id, section, ...context);
   if (grant?.complete !== true || grant.outageId !== id || grant.section !== section) deny();
   for (const key of keys) {
     if (!Array.isArray(grant[key])) deny();
