@@ -9,7 +9,7 @@ export const information = [
   { name: 'asset_tag', title: 'Asset Tag', icon: 'barcode', required: true, limit: 60, hint: 'Enter unique asset tag' },
   { name: 'asset_name', title: 'Asset Name', icon: 'tag', required: true, limit: 150, hint: 'Enter asset name' },
   { name: 'asset_type_id', title: 'Asset Type', icon: 'Assets', required: true, lookup: true },
-  { name: 'service_area_id', title: 'Service Area', icon: 'Service Areas', lookup: true },
+  { name: 'service_area_id', title: 'Service Area', icon: 'Service Areas', required: true, lookup: true },
   { name: 'zone_id', title: 'Zone', icon: 'Assets', required: true, lookup: true },
   { name: 'feeder_id', title: 'Feeder', icon: 'bolt', lookup: true },
   { name: 'location_description', title: 'Location Description', icon: 'document', required: true,
@@ -60,7 +60,10 @@ export function validateAsset(values, options, badDate) {
   for (const field of [...information, ...technical]) {
     const { name, title, required, lookup, limit, decimal } = field;
     const value = (values[name] ?? '').trim();
-    if (lookup && !options[name]?.length) continue;
+    if (lookup && value && !options[name]?.some(item => item.id === value)) {
+      errors[name] = 'Select an available ' + title.toLowerCase() + '.';
+      continue;
+    }
     if (required && !value) errors[name] = title + ' is required.';
     else if (limit && [...(values[name] ?? '')].length > limit) errors[name] = 'Use at most ' + limit + ' characters.';
     else if (decimal && value) {

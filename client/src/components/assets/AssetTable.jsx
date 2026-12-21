@@ -41,8 +41,7 @@ export default function AssetTable({ result, page, onPage, onView }) {
             <tr><td colSpan={columns.length}>
               <div className="asset-notice" role="status">
                 <Icon name="Assets" />
-                <strong>{result ? 'No matching assets' : 'Asset integration pending'}</strong>
-                {!result && <p>Records, search results and infrastructure filters are unavailable until the backend is connected.</p>}
+                <strong>No matching assets</strong>
               </div>
             </td></tr>
           )}

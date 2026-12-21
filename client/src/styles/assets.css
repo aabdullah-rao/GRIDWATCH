@@ -234,3 +234,10 @@ body:has(.asset-dialog[open]) { overflow: hidden; }
   .asset-dialog footer { flex-wrap: wrap; gap: .5rem; }
   .asset-dialog footer button { flex: auto; padding-inline: .55rem; }
 }
+
+.asset-dialog > form > [role="alert"], .asset-dialog > [role="alert"] {
+  margin: 1rem var(--pad);
+  color: var(--outages);
+}
+.assets button:disabled, .asset-dialog button:disabled { opacity: .55; cursor: not-allowed; }
+.asset-dialog footer { flex-wrap: wrap; }
