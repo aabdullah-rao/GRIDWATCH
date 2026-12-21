@@ -12,7 +12,7 @@ The [registration controller](controllers/outage.controller.js) calls
 Registration, listing, detail, classification, assessment, affected resource association,
 status update and history controllers are implemented and unit tested
 with injected dependencies. TypeORM adapters cover registration, listing, detail, resource and crew summaries,
-status history, assignment history and diagnosis history. Summaries and diagnosis history remain unmounted.
+status history, assignment history and diagnosis history. Summaries remain unmounted. See the mounted [technician contract](../../../README.md#technician-field-work) for field routes, audit and revision requirements.
 The mounted [crew assignment routes](../../../README.md#crew-assignment-management)
 use scoped assignment history and the approved leader and coverage rules.
 That contract takes precedence over provisional controller examples below.
@@ -1135,7 +1135,7 @@ integration tests for authorization, concurrency and rollback.
 ## Record repair activity
 
 Proposed `POST /api/outages/:outageId/crew-assignments/:assignmentId/diagnoses/:diagnosisId/repair-activities`.
-The `recordRepairActivityController` handler is unit tested and unmounted.
+The `recordRepairActivityController` handler is mounted for accepted crew members.
 Example request
 
 ```json
@@ -1189,7 +1189,7 @@ the database before enabling the endpoint.
 ## Set or update a root-cause category
 
 Diagnosis creation already supports an optional `root_cause_category_id`.
-For an existing diagnosis, the unmounted `updateRootCauseController` handles
+For an existing diagnosis, the mounted `updateRootCauseController` handles
 the proposed endpoint
 `PATCH /api/outages/:outageId/crew-assignments/:assignmentId/diagnoses/:diagnosisId/root-cause`.
 Example request with an illustrative reference
@@ -1234,7 +1234,7 @@ against the database when available.
 
 Outage detail returns a projected outage. Status and assignment history
 return transitions. None defines a collection of diagnoses and repairs.
-The unmounted `getDiagnosisHistoryController` proposes
+The mounted `getDiagnosisHistoryController` serves
 `GET /api/outages/:outageId/crew-assignments/:assignmentId/diagnoses`.
 Example request with illustrative IDs and no body or
 query parameters (protected route wiring pending)

@@ -243,7 +243,7 @@ The app mounts agent registration and owner history, scoped directory and detail
 and the [outage workflow](README.md#outage-workflow-access). Dispatcher list,
 detail and actions require explicit server-side outage IDs. [Crew assignments](README.md#crew-assignment-management) and history require
 assignments.read plus Dispatcher area or technician membership checks.
-Diagnosis history remains unmounted. Import `createOutageRouter` and
+[Technician field work](README.md#technician-field-work) requires active membership, explicit outage scope and an Accepted assignment. Import `createOutageRouter` and
 `outageGuards` from `src/routes/outage.routes.js` relative to server.
 Guards enforce authentication, coarse permission keys and trusted writes.
 Apply operation-specific record and workflow policies before invoking handlers.
