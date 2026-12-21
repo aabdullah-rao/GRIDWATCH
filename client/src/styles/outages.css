@@ -238,3 +238,9 @@ body:has(.outage-dialog[open]) { overflow: hidden; }
 .outage-history, .outage-dialog [role="alert"] { padding: 0 var(--pad) 1rem; }
 .outage-history li { padding-block: .5rem; border-top: 1px solid var(--field-edge); }
 .outage-history time { display: block; color: var(--text-secondary); font-size: .9rem; }
+
+.outage-actions { margin: 0 var(--pad) 1rem; min-width: 0; border: 1px solid var(--field-edge); border-radius: .75rem; }
+.outage-actions legend { font-weight: 650; }
+.outage-actions form { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem; margin-bottom: 1rem; }
+.outage-actions label { display: grid; gap: .35rem; flex: 1 1 10rem; min-width: 0; }
+.outage-actions select { width: 100%; min-width: 0; }

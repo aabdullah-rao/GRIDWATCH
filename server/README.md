@@ -614,9 +614,39 @@ disabled. POST /api/outages creates a New outage with an initial history event
 and audit entry in a single transaction. Use the authenticated session, trusted
 Origin, JSON and the X-GridWatch-Request header set to 1. Registration requires
 outages.create. GET /api/outages, GET /api/outages/:outageId and
-GET /api/outages/:outageId/status-history require outages.read. Only Consumer-Service
-Agents can use this directory, limited to their own unarchived reports. The list
+GET /api/outages/:outageId/status-history require outages.read. Agents see only their own unarchived reports. Dispatchers see only
+explicitly assigned unarchived reports, without access to agent history. The list
 supports reference search, type, priority, severity, current status and pagination.
+
+### Outage workflow access
+
+Set OUTAGE_SCOPES on the server only. The default [] grants no Dispatcher
+access and no resource links. Example with illustrative decimal-string IDs
+
+    OUTAGE_SCOPES='[{"user_id":"12","outages":["42"],"areas":["3"]},{"user_id":"15","outages":[],"areas":["3"]}]'
+
+Restart every API instance after changes. Use database-specific IDs. Remove
+assignments when staff roles or responsibilities change. No wildcards are
+accepted. A Dispatcher needs the exact outage ID. Agents always need ownership.
+Each link also needs the user's listed service area for the active zone or asset.
+An area alone grants no outage access. Direct service-area links are unsupported.
+
+GET /api/outages/:outageId/workflow returns current version, status, priority,
+severity and eligible resource choices. Send the version as a quoted If-Match
+header (for example "2") on each action below, with the same trusted headers
+as registration. All require outages.read. Refresh after success or HTTP 409.
+
+| Relative action | Body | Eligibility |
+| --- | --- | --- |
+| PATCH /status | {"to_status":"Reported"} | Owner, New, outages.submit_report |
+| PATCH /status | {"to_status":"Under Review"} | Dispatcher, Reported, outages.classify |
+| PATCH /priority-severity | {"priority":"high","severity":"major"} | Dispatcher, Under Review, outages.update_priority_severity |
+| POST /classification | {} | Dispatcher, Under Review, outages.classify |
+| POST /affected/zones/:id or /affected/assets/:id | {} | Owner in New or Dispatcher in Under Review, outages.associate_affected_resources plus service_areas.read for zones or assets.read for assets |
+
+Classification uses the saved assessment. Submit assessment changes separately.
+Each action increments the outage version and inserts an audit event targeting
+the outage in the same transaction. Status changes also insert history.
 
 ## Field crew directory
 

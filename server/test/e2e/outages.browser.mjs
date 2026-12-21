@@ -1,3 +1,4 @@
+import { outageScopes } from '../../src/config/outage-scopes.js';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
@@ -6,7 +7,7 @@ import { isAbsolute } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { accessCookie } from '../../src/utils/auth-cookie.js';
 
-export async function exerciseBrowser(api, env, agent, dispatcher) {
+export async function exerciseBrowser(api, env, agent, dispatcher, area) {
   const module = process.env.PLAYWRIGHT_MODULE;
   const { chromium } = await import(isAbsolute(module) ? pathToFileURL(module).href : module);
   const socket = createServer().listen(0, '127.0.0.1');
@@ -26,7 +27,9 @@ export async function exerciseBrowser(api, env, agent, dispatcher) {
       await new Promise(resolve => setTimeout(resolve, 100));
     }
     browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE || undefined });
-    for (const actor of [agent, dispatcher]) {
+    outageScopes.set(agent.user_id, { outages: [], areas: [area] });
+    let report;
+    for (const actor of [dispatcher, agent, dispatcher]) {
       const context = await browser.newContext({ viewport: actor === dispatcher
         ? { width: 390, height: 844 } : { width: 1440, height: 900 } });
       try {
@@ -36,6 +39,24 @@ export async function exerciseBrowser(api, env, agent, dispatcher) {
         page.setDefaultTimeout(10000);
         const button = name => page.getByRole('button', { name, exact: true });
         await page.goto(origin + '/outages');
+        if (actor === dispatcher && report) {
+          const open = async () => {
+            await page.getByRole('button', { name: /^View Outage / }).click();
+            await page.getByRole('dialog').getByText(report, { exact: true }).waitFor();
+          };
+          await open();
+          await button('Start review').click();
+          await page.getByText('Status updated.', { exact: true }).waitFor();
+          await open();
+          await page.getByRole('dialog').locator('[name=priority]').selectOption('critical');
+          await button('Save assessment').click();
+          await page.getByText('Assessment updated.', { exact: true }).waitFor();
+          await open();
+          await button('Classify outage').click();
+          await page.getByText('Outage classified.', { exact: true }).waitFor();
+          await page.getByText('Classified', { exact: true }).filter({ visible: true }).first().waitFor();
+          continue;
+        }
         if (actor === dispatcher) {
           await page.getByText(/This directory is limited/).waitFor();
           assert.equal(await button('Register Outage').count(), 0);
@@ -52,18 +73,29 @@ export async function exerciseBrowser(api, env, agent, dispatcher) {
         await dialog.locator('textarea').fill('Browser test');
         await submit.click();
         await page.getByText(/^Registered outage /).waitFor();
-        const view = page.getByRole('button', { name: /^View Outage / });
+        const reference = (await page.getByText(/^Registered outage /).innerText())
+          .slice('Registered outage '.length, -1);
+        const view = button('View Outage ' + reference);
         await view.waitFor();
-        const reference = (await view.getAttribute('aria-label')).slice('View Outage '.length);
         await page.getByRole('searchbox').fill('no-such-reference');
         await page.getByText('No matching outages').waitFor();
         await page.getByRole('searchbox').fill(reference);
         await view.click();
         await dialog.getByText(reference, { exact: true }).waitFor();
         await dialog.locator('.outage-history li').filter({ hasText: 'New' }).waitFor();
+        report = await dialog.locator('dd').first().innerText();
+        outageScopes.set(dispatcher.user_id, { outages: [report], areas: [] });
+        await dialog.locator('[name=resource]').selectOption({ index: 1 });
+        await button('Link resource').click();
+        await page.getByText('Affected resource associated.', { exact: true }).waitFor();
+        await view.click();
+        await button('Submit report').click();
+        await page.getByText('Status updated.', { exact: true }).waitFor();
       } finally { await context.close(); }
     }
   } finally {
+    outageScopes.delete(agent.user_id);
+    outageScopes.delete(dispatcher.user_id);
     await browser?.close();
     if (frontend.exitCode === null) {
       const exit = once(frontend, 'exit');

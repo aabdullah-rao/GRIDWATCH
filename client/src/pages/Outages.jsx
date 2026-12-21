@@ -15,24 +15,25 @@ export default function Outages() {
   const [dialog, setDialog] = useState(null);
   const { user } = useAuth();
   const owner = user.role.role_name === 'Consumer-Service Agent' && user.permissions.includes('outages.read');
+  const directory = owner || (user.role.role_name === 'Dispatcher' && user.permissions.includes('outages.read'));
   const [notice, setNotice] = useState('');
   const [response, setResponse] = useState(null);
   const current = response?.query === query ? response : null;
 
   useEffect(() => {
-    if (!owner) return;
+    if (!directory) return;
     const controller = new AbortController();
     const { signal } = controller;
     const timer = setTimeout(async () => {
       try {
         const { data } = await api.get('/outages', { params: query, signal });
         if (!signal.aborted) setResponse({ query, result: data });
-      } catch {
-        if (!signal.aborted) setResponse({ query, error: true });
+      } catch (failure) {
+        if (!signal.aborted) setResponse({ query, error: true, denied: failure.response?.status === 403 });
       }
     }, query.search ? 250 : 0);
     return () => { clearTimeout(timer); controller.abort(); };
-  }, [query, owner]);
+  }, [query, directory, user.user_id]);
 
   function registered(outage) {
     setDialog(null);
@@ -40,7 +41,7 @@ export default function Outages() {
     setQuery({ ...initialQuery, limit: query.limit });
   }
 
-  if (!owner) return <p role="alert">This directory is limited to your own Consumer-Service Agent reports.</p>;
+  if (!directory || current?.denied) return <p role="alert">This directory is limited to authorized reports.</p>;
 
   return (
     <section className="outages theme-surface" aria-labelledby="outages-title">
@@ -50,10 +51,10 @@ export default function Outages() {
           <Icon name="Outages" />
           <div>
             <h2 id="outages-title">Outage Directory</h2>
-            <p>Track outages you registered.</p>
+            <p>{owner ? 'Track outages you registered.' : 'Review reports assigned to you.'}</p>
           </div>
         </div>
-        {user.permissions.includes('outages.create') && <button type="button" className="primary-action" aria-haspopup="dialog"
+        {owner && user.permissions.includes('outages.create') && <button type="button" className="primary-action" aria-haspopup="dialog"
           onClick={event => setDialog({ trigger: event.currentTarget })}>
           <Icon name="plus" />Register Outage
         </button>}
@@ -65,7 +66,11 @@ export default function Outages() {
         onClick={() => setQuery({ ...query })}>Retry</button></p> : <OutageTable result={current?.result} query={query} onChange={setQuery}
         onView={(trigger, outage) => setDialog({ trigger, outage })} />}
       {dialog && (dialog.outage
-        ? <OutageDetailsDialog {...dialog} onClose={() => setDialog(null)} />
+        ? <OutageDetailsDialog {...dialog} user={user} onSaved={message => {
+          setDialog(null);
+          setNotice(message);
+          setQuery({ ...query });
+        }} onClose={() => setDialog(null)} />
         : <OutageRegistrationDialog {...dialog} onRegistered={registered} onClose={() => setDialog(null)} />)}
     </section>
   );

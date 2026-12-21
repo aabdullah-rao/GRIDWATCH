@@ -130,7 +130,7 @@ The source of truth for baseline seeding is `src/config/permissions.js`.
 Use separate gates for report submission and priority/severity updates.
 Before linking affected resources, require outages.associate_affected_resources
 and enforce record access for the outage and every resource, service-area
-scope and workflow eligibility. Those additional checks are pending.
+scope and workflow eligibility. See the [scoped workflow](README.md#outage-workflow-access).
 
 ## Phase 7.2 record checks
 
@@ -239,11 +239,10 @@ relationship evidence alone grants no access. Production adapters must enforce
 permissions, record scope, membership and workflow policy, recheck under the
 write transaction and project safe fields. No Administrator bypass applies.
 
-The app mounts four operations under /api/outages. POST / requires outages.create,
-a trusted JSON request and a Consumer-Service Agent. GET /, GET /:outageId and
-GET /:outageId/status-history require outages.read and active agent ownership.
-Only status transitions and timestamps are disclosed in history.
-All other outage operations remain unmounted. Import `createOutageRouter` and
+The app mounts agent registration and owner history, scoped directory and detail,
+and the [outage workflow](README.md#outage-workflow-access). Dispatcher list,
+detail and actions require explicit server-side outage IDs. No assignment or
+diagnosis history is exposed. Import `createOutageRouter` and
 `outageGuards` from `src/routes/outage.routes.js` relative to server.
 Guards enforce authentication, coarse permission keys and trusted writes.
 Apply operation-specific record and workflow policies before invoking handlers.
@@ -251,8 +250,7 @@ Unknown operations fail closed.
 
 An approved
 `visibleIds(manager, userId, outageId)` must return canonical IDs on the
-reader's snapshot. List and detail restrict that set further to the active
-Consumer-Service Agent's own unarchived reports.
+reader's snapshot. Agent reads additionally require ownership. Dispatcher reads use only explicit outage IDs.
 Do not expose history or summaries without separate section disclosure checks.
 
 Registration requires `writeAudit(manager, event)` to persist the allowlisted
