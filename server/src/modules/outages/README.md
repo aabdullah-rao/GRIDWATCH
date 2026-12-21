@@ -1,9 +1,8 @@
 # GRIDWATCH outage management API
 
-**17 prepared controllers. No production routes are mounted.** The handlers
-run in isolated tests with injected dependencies. Methods, paths, role grants
-and wire formats are provisional except for the agreed registration and listing responses. The examples show controller behaviour
-with sample adapter outputs. They make no promise of a live server or schema.
+**Four of 17 operations are mounted.** Registration, listing, details and status
+history use the [agent access contract](../../../AUTH_INTEGRATION.md).
+The remaining operations and their example paths are provisional.
 
 ## Implementation and access
 
@@ -12,7 +11,7 @@ The [registration controller](controllers/outage.controller.js) calls
 Registration, listing, detail, classification, assessment, affected resource association,
 status update and history controllers are implemented and unit tested
 with injected dependencies. TypeORM adapters cover registration, listing, detail, resource and crew summaries,
-status history, assignment history and diagnosis history. Production wiring is pending.
+status history, assignment history and diagnosis history. Summaries, assignment history and diagnosis history remain unmounted.
 [prepareStatusChange](services/outage-status.service.js) prepares history
 entries for the persistence adapter. The other nine operations are in the
 [crew](controllers/crew-assignment.controller.js) and
@@ -172,7 +171,7 @@ sections below give their own readiness checks.
 
 | Operation | Required before production |
 | --- | --- |
-| Register | Provide approved audit storage. The unmounted router checks outages.create and requires audit confirmation. |
+| Register | The mounted router checks outages.create and requires audit confirmation. |
 | List | Connect the approved scope resolver and verify scoped counts and pages in PostgreSQL. |
 | Details | Connect trusted record authorization and verify overview queries in PostgreSQL. |
 | Classify | Decide whether to expose a separate route and align permissions with status and assessment writes. |
@@ -252,7 +251,7 @@ DataSource. Inject `createPersistOutage(authorizeRegistration)` into the control
 Before mounting, require trusted requests, authentication and `outages.create`.
 The injected policy must check registration access in the transaction using
 `(manager, reporterId, preparedData)`. Only explicit true permits a write.
-See the unmounted router contract in [AUTH_INTEGRATION.md](../../../AUTH_INTEGRATION.md). Persistent audit storage remains pending.
+See the router contract in [AUTH_INTEGRATION.md](../../../AUTH_INTEGRATION.md). Persistent audit storage is mandatory for registration.
 
 One READ COMMITTED transaction saves the outage with a generated UUID and
 status New, then inserts initial history from null to New with the same reporter
@@ -386,7 +385,7 @@ version fields and record-specific allowed actions.
 
 ## Get outage details
 
-`GET /api/outages/:outageId` is prepared but unmounted. Use the internal
+`GET /api/outages/:outageId` is mounted for the reporting agent. Use the internal
 `outage_id` from registration or listing, a positive decimal BIGINT string
 without leading zeros, up to `9223372036854775807`. The public
 `outage_reference` is not a route ID. No request body or query parameters.
@@ -737,7 +736,7 @@ authorization, validation and commit checks.
 
 ## Retrieve status history
 
-`GET /api/outages/:outageId/status-history` is read-only and unmounted.
+`GET /api/outages/:outageId/status-history` is read-only for the reporting agent.
 Use the positive decimal-string outage_id. No body, query keys or pagination.
 
 ```http

@@ -1,0 +1,121 @@
+import assert from 'node:assert/strict';
+import { randomBytes, randomUUID } from 'node:crypto';
+import { once } from 'node:events';
+import test from 'node:test';
+import db from '../src/config/data-source.js';
+import env from '../src/config/env.js';
+import { seedPermissions } from '../src/database/seeds/permissions.seed.js';
+import { accessCookie } from '../src/utils/auth-cookie.js';
+import { signToken } from '../src/utils/jwt.js';
+import { isolatedPostgres } from './helpers/isolated-postgres.js';
+
+Object.assign(env, {
+  FRONTEND_URL: 'http://127.0.0.1:5173', JWT_SECRET: randomBytes(32).toString('hex'),
+  JWT_ISSUER: 'test-api', JWT_AUDIENCE: 'test-client', AUDIT_REQUIRED: false,
+});
+const { default: app } = await import('../src/app.js');
+
+test('owner outage API on disposable PostgreSQL', { timeout: 180000 }, async t => {
+  await isolatedPostgres(async options => {
+    db.setOptions({ ...options, username: options.user, extra: options });
+    await db.initialize();
+    let server;
+    try {
+      const [connection] = await db.query('SELECT current_database() AS db, inet_server_port() AS port');
+      assert.deepEqual(connection, { db: 'gridwatch_migration_test', port: options.port });
+      await db.runMigrations();
+      await seedPermissions(db.manager);
+      server = app.listen(0, '127.0.0.1');
+      await once(server, 'listening');
+      await exercise(t, 'http://127.0.0.1:' + server.address().port + '/api');
+    } finally {
+      if (server) await new Promise(resolve => server.close(resolve));
+      await db.destroy();
+    }
+  });
+});
+
+async function exercise(t, api) {
+  async function session(role_name) {
+    const { role_id } = await db.manager.findOneByOrFail('Role', { role_name });
+    const { user_id } = await db.manager.save('User', {
+      role_id, full_name: 'Fixture', email: randomUUID() + '@example.test', password_hash: 'unused',
+    });
+    return { user_id, token: await signToken(user_id) };
+  }
+  const peer = await session('Consumer-Service Agent');
+  const agent = await session('Consumer-Service Agent');
+  const dispatcher = await session('Dispatcher');
+  async function call(method, path, body, actor = agent, headers = {}) {
+    const response = await fetch(api + '/outages' + path, { method, body: JSON.stringify(body),
+      headers: { 'Content-Type': 'application/json', Origin: env.FRONTEND_URL, 'X-GridWatch-Request': '1',
+        Cookie: actor ? accessCookie + '=' + actor.token : '', ...headers } });
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    const result = await response.json();
+    assert.equal(response.ok, result.success);
+    if (!response.ok) assert.equal(result.data, null);
+    return { status: response.status, ...result };
+  }
+
+  const body = { outage_type: 'unplanned', priority: 'high', severity: 'major',
+    description: 'Private description', customer_name: 'Private customer' };
+  await t.test('authentication, permission, trusted request and validation', async () => {
+    assert.equal((await call('GET', '', undefined, null)).status, 401);
+    assert.equal((await call('GET', '', undefined, dispatcher)).status, 403);
+    assert.equal((await call('POST', '', body, dispatcher)).status, 403);
+    assert.equal((await call('POST', '', body, agent, { Origin: 'https://invalid.test' })).status, 403);
+    assert.equal((await call('POST', '', {})).status, 400);
+    assert.equal((await call('GET', '/01')).status, 400);
+    assert.equal((await call('GET', '?page=0')).status, 400);
+  });
+
+  const created = await call('POST', '', { ...body, reported_by: peer.user_id });
+  assert.equal(created.status, 201);
+  const { outage_id, outage_reference } = created.data;
+  const path = '/' + outage_id;
+  await t.test('new outage, initial transition and audit bind the authenticated actor', async () => {
+    assert.equal(created.data.current_status, 'New');
+    assert.equal(typeof outage_id, 'string');
+    assert.equal((await db.manager.findOneByOrFail('Outage', { outage_id })).reported_by, agent.user_id);
+    assert.deepEqual(await db.query('SELECT action, actor_id, target_id FROM audit_logs'),
+      [{ action: 'outages.create', actor_id: agent.user_id, target_id: outage_id }]);
+    const history = await call('GET', path + '/status-history');
+    assert.equal(history.data.length, 1);
+    const [{ acted_at }] = history.data;
+    assert.ok(Date.parse(acted_at));
+    assert.deepEqual(history.data, [{ from_status: null, to_status: 'New', acted_at }]);
+  });
+  await t.test('filtered list, detail and history exclude peers and private fields', async () => {
+    const result = await call('GET', '?page=1&limit=5&current_status=New&search=' + outage_reference);
+    assert.equal(result.meta.total, 1);
+    assert.equal((await call('GET', '?priority=low')).meta.total, 0);
+    const detail = await call('GET', path);
+    assert.deepEqual(detail.data, { ...created.data, created_at: result.data[0].created_at });
+    assert.deepEqual(result.data, [detail.data]);
+    assert.equal((await call('GET', '', undefined, peer)).meta.total, 0);
+    assert.equal((await call('GET', path, undefined, peer)).status, 404);
+    assert.ok([403, 404].includes((await call('GET', path + '/status-history', undefined, peer)).status));
+  });
+  await t.test('archived reports leave all three read surfaces', async () => {
+    await db.manager.update('Outage', { outage_id }, { archived_at: new Date() });
+    assert.equal((await call('GET', '')).meta.total, 0);
+    assert.equal((await call('GET', path)).status, 404);
+    assert.equal((await call('GET', path + '/status-history')).status, 404);
+  });
+  await t.test('missing audit storage rolls back registration and history', async () => {
+    await db.query('ALTER TABLE audit_logs RENAME TO unavailable_logs');
+    try {
+      const result = await call('POST', '', body);
+      assert.equal(result.status, 500);
+      assert.doesNotMatch(result.message, /audit_logs|INSERT|Private/);
+      assert.equal(await db.manager.count('Outage'), 1);
+      assert.equal(await db.manager.count('OutageStatusHistory'), 1);
+    } finally {
+      await db.query('ALTER TABLE unavailable_logs RENAME TO audit_logs');
+    }
+  });
+  if (process.env.PLAYWRIGHT_MODULE) {
+    const { exerciseBrowser } = await import('./e2e/outages.browser.mjs');
+    await t.test('outage browser workflow', () => exerciseBrowser(api, env, agent, dispatcher));
+  }
+}

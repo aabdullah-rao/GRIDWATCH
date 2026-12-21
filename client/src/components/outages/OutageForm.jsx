@@ -1,3 +1,4 @@
+import api from '../../services/api.js';
 import { useState } from 'react';
 import { flushSync } from 'react-dom';
 import Icon from '../Icon.jsx';
@@ -32,10 +33,10 @@ function Field({ field, error }) {
   );
 }
 
-export default function OutageForm({ onClose }) {
+export default function OutageForm({ onClose, onRegistered, pending, setPending }) {
   const [active, setActive] = useState(0);
   const [errors, setErrors] = useState({});
-  const [pending, setPending] = useState(false);
+  const [failure, setFailure] = useState('');
 
   function switchTab(event) {
     const target = { ArrowRight: 1 - active, ArrowLeft: 1 - active, Home: 0, End: 1 }[event.key];
@@ -45,10 +46,11 @@ export default function OutageForm({ onClose }) {
     event.currentTarget.children[target].focus();
   }
 
-  function submit(event) {
+  async function submit(event) {
     event.preventDefault();
+    if (pending) return;
     const form = event.currentTarget;
-    const { errors: issues } = prepareRegistration(form);
+    const { data, errors: issues } = prepareRegistration(form);
     const first = Object.keys(issues)[0];
     if (first) {
       // Reveal the invalid control before moving focus across panels.
@@ -60,17 +62,28 @@ export default function OutageForm({ onClose }) {
       return;
     }
     setErrors({});
+    setFailure('');
     setPending(true);
+    try {
+      const response = await api.post('/outages', data);
+      onRegistered(response.data.data);
+    } catch (error) {
+      setFailure(error.response?.status === 400 ? error.response.data.message
+        : error.response?.status === 403 ? 'Registration permission denied.'
+          : 'Registration could not be confirmed. Check your directory before retrying.');
+    } finally {
+      setPending(false);
+    }
   }
 
   function change(event) {
     const { name } = event.target;
-    setPending(false);
+    setFailure('');
     setErrors(current => current[name] ? { ...current, [name]: undefined } : current);
   }
 
   return (
-    <form noValidate onSubmit={submit} onChange={change}>
+    <form inert={pending} noValidate onSubmit={submit} onChange={change}>
       <div role="tablist" aria-label="Registration sections" onKeyDown={switchTab}>
         {tabs.map(({ title, icon }, index) => (
           <button key={title} type="button" role="tab" id={'tab-' + index} aria-controls={'panel-' + index}
@@ -85,10 +98,11 @@ export default function OutageForm({ onClose }) {
           {group.map(field => <Field key={field.name} field={field} error={errors[field.name]} />)}
         </div>
       ))}
-      <p role="status">{pending && 'Outage registration is unavailable until backend integration is complete. Your information has not been saved.'}</p>
+      {failure && <p role="alert">{failure}</p>}
+      {pending && <p role="status">Registering outage...</p>}
       <footer>
         <button type="button" onClick={onClose}>Cancel</button>
-        <button className="primary-action" type="submit"><Icon name="plus" />Register Outage</button>
+        <button className="primary-action" type="submit" disabled={pending}><Icon name="plus" />Register Outage</button>
       </footer>
     </form>
   );

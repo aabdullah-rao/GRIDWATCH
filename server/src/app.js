@@ -7,6 +7,8 @@ import env from './config/env.js';
 import authRoutes from './routes/auth.routes.js';
 import userRoutes from './routes/user.routes.js';
 import serviceAreaRoutes from './routes/service-area.routes.js';
+import { createOutageRouter } from './routes/outage.routes.js';
+import { reportedOutages, reportedStatusHistory } from './services/outage-authorization.service.js';
 import assetRoutes from './routes/asset.routes.js';
 import infrastructureLookups from './routes/infrastructure-lookup.routes.js';
 import crewRoutes from './routes/crew.routes.js';
@@ -38,6 +40,11 @@ app.use('/api/service-areas', serviceAreaRoutes);
 app.use('/api/crews', crewRoutes);
 app.use('/api', infrastructureLookups);
 app.use('/api/assets', assetRoutes);
+app.use('/api/outages', createOutageRouter({
+  visibleIds: reportedOutages,
+  disclosure: { 'status-history': reportedStatusHistory },
+  writeAudit,
+}));
 
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true }));

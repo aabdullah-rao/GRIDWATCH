@@ -239,26 +239,27 @@ relationship evidence alone grants no access. Production adapters must enforce
 permissions, record scope, membership and workflow policy, recheck under the
 write transaction and project safe fields. No Administrator bypass applies.
 
-All outage routes remain unmounted. Import `createOutageRouter` and
+The app mounts four operations under /api/outages. POST / requires outages.create,
+a trusted JSON request and a Consumer-Service Agent. GET /, GET /:outageId and
+GET /:outageId/status-history require outages.read and active agent ownership.
+Only status transitions and timestamps are disclosed in history.
+All other outage operations remain unmounted. Import `createOutageRouter` and
 `outageGuards` from `src/routes/outage.routes.js` relative to server.
 Guards enforce authentication, coarse permission keys and trusted writes.
 Apply operation-specific record and workflow policies before invoking handlers.
 Unknown operations fail closed.
 
-The router registers no handlers by default. An approved
+An approved
 `visibleIds(manager, userId, outageId)` must return canonical IDs on the
 reader's snapshot. List and detail restrict that set further to the active
-Consumer-Service Agent's own unarchived reports. No policy is configured.
+Consumer-Service Agent's own unarchived reports.
 Do not expose history or summaries without separate section disclosure checks.
 
 Registration requires `writeAudit(manager, event)` to persist the allowlisted
 action, actor ID and outage ID with a database timestamp on the supplied transaction and
 return literal true. Failure rolls back both New and initial history.
 Migration `src/database/migrations/1797897600000-CreateAuditLogs.js` creates
-the audit log table. `AUDIT_REQUIRED=true` enforces the transactional writer
-for authenticated employee creation and updates and the outage registration
-router. It stores only action, actor and target IDs and a database timestamp. Leave it unset before
-deployment. The router is not mounted by the application.
+the audit log table. Outage registration always uses the persistent writer, independent of the employee audit setting.
 
 Supply a trusted `disclosure` map keyed by `status-history`, `assignment-history`
 or `diagnosis-history` only after row and field policies are approved. Each resolver
