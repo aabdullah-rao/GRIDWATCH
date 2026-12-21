@@ -730,6 +730,44 @@ Optional repair_completed_at closes that diagnosis to further activity.
 Supply timestamps with explicit offsets. Field work does not change restoration
 or approval states.
 
+## Restoration workflow
+
+Apply 1797984000000-RestorationHistory.js through the normal migration process
+before deployment. It adds one restoration_submissions table with the existing
+same-outage assignment key. No seed or new permission is required. Each attempt
+retains its own evidence, checks, repair snapshot, technician and physical
+recovery time. One final decision per attempt records its reviewer and time.
+The outage row holds current state. Existing outage values are untouched.
+No prior evidence or decisions are inferred. Reconcile any legacy pending or
+restored outages without a matching submission before enabling decisions.
+Rolling the migration back drops the new history.
+
+Use explicit OUTAGE_SCOPES outage IDs for both roles. Require outages.read,
+assignments.read and the applicable grant below. IDs remain decimal strings.
+Use trusted JSON writes with a quoted If-Match of outage.assignment versions
+such as "5.2". Reload after success or 409. Paths are relative to /api/outages/:outageId.
+
+- GET /restorations returns version, current_status and newest-first entries
+  with submission_id and assignment_version. Supervisors require a review or
+  closure grant. Technicians require submission permission and current membership
+  and see only their assigned crews' attempts.
+- POST /crew-assignments/:assignmentId/restorations requires outages.submit_restoration,
+  Repair In Progress, active membership and Accepted status. Supply restoration_type
+  (temporary or permanent), actual_restoration_at with offset, evidence and true
+  work_confirmed, safety_confirmed and materials_confirmed. These are explicit
+  technician attestations. The app does not independently inspect permits or inventory.
+  Diagnosis and repair activity must exist. Recovery cannot predate the report or
+  recorded repair starts or be in the future.
+- POST /restorations/:submissionId/approve requires outages.approve_restoration and
+  {"review_confirmed":true}. The Supervisor reviews work and physical recovery
+  before setting Restored. Approval time remains separate from recovery.
+- POST /restorations/:submissionId/reject requires outages.reject_restoration and
+  a nonblank reason. Return to Repair In Progress and record additional repair
+  activity before resubmission. Previous evidence and decisions remain visible.
+- POST /restorations/:submissionId/close requires outages.close and {}. Closure
+  atomically completes the accepted assignment, records both histories and audits
+  both actions. A submitter cannot review or close their own submission.
+
 ## Field crew directory
 
 The read-only crew directory is available to authenticated users with

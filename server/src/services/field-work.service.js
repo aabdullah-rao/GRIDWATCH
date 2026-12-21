@@ -19,7 +19,7 @@ function linked({ outageId, assignmentId }) {
   return { outage_id: outageId, crew_assignment_id: assignmentId };
 }
 
-async function context(m, user, target, key, lock = false) {
+export async function fieldContext(m, user, target, key, lock = false) {
   if (user.role.role_name !== technician) deny();
   const { row } = await access(m, user, target.outageId, lock ? key : undefined);
   if (!lock && !await hasRoleGrant(m, user.user_id, key, technician)) deny();
@@ -47,7 +47,7 @@ async function context(m, user, target, key, lock = false) {
 export function fieldHistory(user, target, db) {
   let meta;
   async function disclose(m, { section, outageId, assignmentId }) {
-    const { row, assignment } = await context(m, user, target, 'outages.diagnose');
+    const { row, assignment } = await fieldContext(m, user, target, 'outages.diagnose');
     const records = await m.find('OutageDiagnosis', {
       select: { diagnosis_id: true, version: true }, where: linked(target),
       order: { diagnosed_at: 'ASC', diagnosis_id: 'ASC' },
@@ -97,7 +97,7 @@ export function fieldAdapters(req, operation, db, audit) {
   }
 
   async function inspect(m, lock, category) {
-    const { row, assignment } = await context(m, user, target, key, lock);
+    const { row, assignment } = await fieldContext(m, user, target, key, lock);
     if (row.current_status !== from) deny(409);
     if (category != null) {
       if (!isValidId(category) || !await m.findOne('RootCauseCategory', {

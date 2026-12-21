@@ -78,7 +78,7 @@ export async function reportedStatusHistory(manager, { outageId, section }) {
 
 export function directoryAccess(actor, visibleIds, id) {
   const role = actor.role.role_name;
-  if (![technician, 'Dispatcher'].includes(role)) return ownerOverview(actor, visibleIds, id);
+  if (![technician, 'Dispatcher', 'Supervisor'].includes(role)) return ownerOverview(actor, visibleIds, id);
   const ids = outageScopes.get(actor.user_id)?.outages;
   if (!ids?.length || !actor.permissions.includes('outages.read')) {
     throw Object.assign(new Error('Access denied.'), { status: 403 });
@@ -91,6 +91,7 @@ export function directoryAccess(actor, visibleIds, id) {
     async resolveOutageIds(manager, token) {
       if (token !== scope || !await hasRoleGrant(manager, actor.user_id, 'outages.read', role)) return null;
       if (role === technician && !await hasRoleGrant(manager, actor.user_id, 'assignments.read', role)) return null;
+      if (role === 'Supervisor' && !await hasRoleGrant(manager, actor.user_id, 'assignments.read', role)) return null;
       if (id && !ids.includes(id)) return [];
       const rows = await manager.find(Outage, {
         select: { outage_id: true },

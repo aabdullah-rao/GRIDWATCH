@@ -1341,7 +1341,7 @@ paths. Passing them permits further validation only.
 `validators/restoration.validator.js` checks independent prerequisites using
 the existing outage transition validator. An empty error array means only
 that the supplied inputs passed. It cannot establish readiness, authorization
-or record existence. No restoration endpoint is mounted.
+or record existence. See the mounted [restoration workflow](../../../README.md#restoration-workflow).
 
 ```js
 validateRestorationSubmission('Repair In Progress', 104, 'Accepted'); // []
@@ -1358,27 +1358,10 @@ the request body. The helper accepts positive safe integer IDs or canonical
 positive decimal strings within signed BIGINT range. Approval fails if the
 submitter is missing or matches the actor, including across ID formats.
 
-| Transition | Missing decision or safeguard |
-| --- | --- |
-| Repair In Progress → Pending Restoration Approval | Check the accepted assignment belongs to this outage and technician. Verify technician access, applicable safety checks and completed work. Confirm mandatory diagnosis, repair, evidence and material requirements. |
-| Pending Restoration Approval → Restored | Verify supervisor access, pending request identity, repair information, safety checks and review of evidence and restoration times. |
-| Pending Restoration Approval → Repair In Progress | Supervisor returns work for correction with a nonblank reason. Preserve the decision and confirm resubmission conditions. Rejection never cancels the outage. |
-| Restored → Closed | The SAD specifies an authorized supervisor. Requirements §23 still asks about dispatcher authority. Confirm final permissions, evidence and administrative checks. |
-
-The generic handler now blocks all four restoration steps, including
-approval by the submitter. No dedicated restoration handler exists yet.
-Keep these steps blocked until the team confirms readiness and closure
-rules, Naqeeb provides transactional storage for the submission and
-decision history, and Abdullah provides verified identities and scoped
-permissions. A future approval handler must compare the verified approver
-with the persisted submitter and deny self-approval.
-
-Confirm whether status history alone identifies each submission or whether
-another approved record is needed. The persistence contract must preserve
-the verified submitter across retries and rejection cycles. Recheck scope,
-assignment linkage, readiness, revision and duplicate submission inside
-the transaction. Save the submission, status and matching history together
-or roll back everything. A decision must apply to the same pending request.
+The generic status handler blocks these steps. Dedicated routes enforce the
+approved readiness attestations, stored evidence, separate Supervisor review,
+fresh repair work after rejection and assignment completion at closure.
+Decisions use the submission identifier, verified actor and locked versions.
 
 Actual restoration is when electricity returns. Supervisor approval is a
 separate decision. The server-generated status action time records that
