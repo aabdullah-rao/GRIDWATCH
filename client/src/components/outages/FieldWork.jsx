@@ -1,3 +1,4 @@
+import Inventory from '../Inventory.jsx';
 import { useEffect, useState } from 'react';
 import api from '../../services/api.js';
 
@@ -89,6 +90,8 @@ export default function FieldWork({ user, attempt, pending, setPending, onSaved,
           {responding && canRepair && <button type="button"
             onClick={() => save(url + '/start-repair', {}, record)}>Start repair</button>}
           {entry.repair_started_at && <p>Repair started {new Date(entry.repair_started_at).toLocaleString()}</p>}
+          {repairing && canRepair && entry.repair_activity && <Inventory target={{ outage_id: outageId,
+            crew_assignment_id: attempt.crew_assignment_id, diagnosis_id: record.diagnosis_id }} />}
           {entry.repair_activity && <p>{entry.repair_activity}</p>}
           {repairing && canRepair && !entry.repair_completed_at && <form onSubmit={event => {
             event.preventDefault();

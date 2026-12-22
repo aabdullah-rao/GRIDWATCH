@@ -776,7 +776,7 @@ such as "5.2". Reload after success or 409. Paths are relative to /api/outages/:
   Repair In Progress, active membership and Accepted status. Supply restoration_type
   (temporary or permanent), actual_restoration_at with offset, evidence and true
   work_confirmed, safety_confirmed and materials_confirmed. These are explicit
-  technician attestations. The app does not independently inspect permits or inventory.
+  technician attestations. Recorded repair materials are included in the review snapshot. The attestation remains required.
   Diagnosis and repair activity must exist. Recovery cannot predate the report or
   recorded repair starts or be in the future.
 - POST /restorations/:submissionId/approve requires outages.approve_restoration and
@@ -1153,3 +1153,33 @@ Each attempt retains its reference, checklist, decision and lifecycle timestamps
 Permit actions are audited in the same transaction. Inspection permits remain
 outside this workflow. Rolling back the migration after restricted execution
 will fail the legacy constraint rather than discard work order records.
+
+### Inventory and material consumption
+
+Apply the Inventory migration and run npm run seed:permissions from server.
+Each area has its own item codes, whole-unit balances and versions. New items
+start at zero. No supplier, cost or procurement information is collected.
+
+- Administration > Inventory requires inventory.read and explicit WORK_ORDER_SCOPES
+  areas. Administrators use inventory.register and inventory.replenish. Their
+  movement history omits operational links and stays within assigned areas.
+- Field Technicians with inventory.read and inventory.consume use Materials used
+  on assigned In Progress work orders (progress authorization and active permit
+  where required) or on recorded repairs in Repair In Progress (OUTAGE_SCOPES,
+  accepted assignment, active crew membership and repair authorization).
+  Stock comes from the work order area or the repair crew's home area.
+- Restoration submission retains materials_confirmed and snapshots recorded
+  usage per diagnosis. Approval compares the snapshot with current records.
+  No movement is required if no material was used.
+
+GET /api/inventory returns scoped areas, items and movement history (page starts
+at 1, 20 entries). Technicians supply work_order_id or the complete outage_id,
+crew_assignment_id and diagnosis_id tuple. All IDs are decimal strings.
+
+POST /api/inventory/register takes service_area_id, code, name and unit.
+POST /api/inventory/replenish takes item_id, version, quantity and reference
+(UUID v4). POST /api/inventory/consume additionally takes target with the same
+technician identifiers as GET. Use the trusted JSON headers and session cookie.
+Reuse the same reference on retries. A duplicate, stale version or insufficient
+balance returns 409. Refresh stock and check movement history before retrying.
+Changes, transaction entries and audit events commit together.

@@ -93,6 +93,7 @@ export default function Restoration({ outageId, user, attempts, onSaved, pending
       {entry.repairs.map(item => <div key={item.diagnosis_id}>
         <p><strong>{item.fault_category}</strong> {item.diagnosis_details}</p>
         <p>{item.repair_activity}</p>
+        {item.materials?.map(m => <p key={m.transaction_id}>{m.code} {m.name} &middot; {m.quantity} {m.unit}</p>)}
       </div>)}
       {entry.decided_at && <time>Decision {new Date(entry.decided_at).toLocaleString()}</time>}
       {entry.rejection_reason && <p>Reason &middot; {entry.rejection_reason}</p>}

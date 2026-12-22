@@ -49,7 +49,7 @@ async function exercise(t, api) {
   }
   const agent = await session('Consumer-Service Agent');
   async function call(method, path, body, actor = agent, headers = {}) {
-    const response = await fetch(api + (path.startsWith('/notifications') ? '' : '/work-orders') + path, { method, body: JSON.stringify(body),
+    const response = await fetch(api + (path.startsWith('/notifications') || path.startsWith('/inventory') ? '' : '/work-orders') + path, { method, body: JSON.stringify(body),
       headers: { 'Content-Type': 'application/json', Origin: env.FRONTEND_URL, 'X-GridWatch-Request': '1',
         Cookie: actor ? accessCookie + '=' + actor.token : '', ...headers } });
     assert.equal(response.headers.get('cache-control'), 'no-store');
@@ -242,7 +242,39 @@ async function exercise(t, api) {
     assert.equal((await decide('approve')).status, 200);
     assert.equal((await post('start', { permit_id }, other)).status, 404);
     assert.equal((await post('start', { permit_id }, tech)).status, 200);
+    const target = { work_order_id: row.work_order_id };
+    const stock = (action, body, actor = admin) => call('POST', '/inventory/' + action, body, actor);
+    assert.equal((await call('GET', '/inventory', undefined, admin)).status, 403);
+    workAreas.set(admin.user_id, workAreas.get(planner.user_id));
+    const product = { service_area_id: workAreas.get(admin.user_id)[0], code: 'WIRE', name: 'Fixture wire', unit: 'roll' };
+    assert.equal((await stock('register', product, tech)).status, 403);
+    assert.equal((await stock('register', { ...product, service_area_id: '999999' })).status, 403);
+    const created = await stock('register', product);
+    assert.equal(created.status, 201);
+    assert.equal((await stock('register', product)).status, 409);
+    const { item_id } = created.data;
+    const restock = { item_id, quantity: 5, version: 1, reference: randomUUID() };
+    assert.equal((await stock('replenish', restock)).status, 201);
+    const usage = { item_id, target, version: 2, quantity: 3, reference: randomUUID() };
+    const use = (patch = {}, actor = tech) => stock('consume', { ...usage, ...patch }, actor);
+    assert.equal((await use({}, other)).status, 404);
+    assert.equal((await use({ quantity: 0 })).status, 400);
+    assert.equal((await use({ quantity: 6 })).status, 409);
+    await db.query("ALTER TABLE audit_logs ADD CONSTRAINT fail_material CHECK(action<>'inventory.consume') NOT VALID");
+    try { assert.equal((await use()).status, 500); }
+    finally { await db.query('ALTER TABLE audit_logs DROP CONSTRAINT fail_material'); }
+    const results = await Promise.all([use(), use({ reference: randomUUID() })]);
+    assert.deepEqual(results.map(r => r.status).sort(), [201,409]);
+    const check = async () => (await call('GET', '/inventory?work_order_id=' + target.work_order_id, undefined, tech)).data;
+    const snapshot = await check();
+    assert.equal(snapshot.items[0].balance, 2);
+    assert.equal(snapshot.history.length, 1);
+    assert.equal((await use({ version: 3, quantity: 1, reference: snapshot.history[0].reference })).status, 409);
+    assert.equal((await check()).items[0].balance, 2);
     assert.equal((await decide('revoke', supervisor, 2)).status, 200);
+    assert.equal((await use({ version: 3, quantity: 1, reference: randomUUID() })).status, 403);
+    const ledger = (await call('GET', '/inventory', undefined, admin)).data;
+    assert.deepEqual(ledger.history.map(row => row.balance_after), [2,5]);
     assert.equal((await post('progress', { progress: 20, note: 'Test' }, tech, 2)).status, 403);
     assert.equal((await post('complete', { note: 'Test' }, tech, 2)).status, 403);
     assert.equal((await post('permits/request', { confirmations }, planner, 2)).status, 200);
@@ -284,7 +316,7 @@ async function exercise(t, api) {
       crew_id: crews[1].crew_id, permit_required: true });
     assert.equal(scheduled.status, 201);
     const { exerciseBrowser } = await import('./e2e/work-orders.browser.mjs');
-    await t.test('browser scheduling through completion', () => exerciseBrowser(api, env, planner, tech, supervisor));
+    await t.test('browser scheduling through completion', () => exerciseBrowser(api, env, planner, tech, supervisor, admin));
   }
   workAreas.clear();
 }
