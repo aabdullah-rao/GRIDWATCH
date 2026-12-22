@@ -1,3 +1,4 @@
+import Sla from '../components/Sla.jsx';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { useAuth } from '../auth/AuthContext.js';
@@ -119,7 +120,8 @@ function Summary() {
       Filters use report, assignment, schedule start, due and notification dates. Status, availability,
       assets and accounts reflect current records.</p>
     {!current ? <p role="status">Loading dashboard...</p> : current.error ?
-      <p role="alert">Unable to load dashboard. Check the dates and refresh.</p> : <Metrics data={current.data} />}
+      <p role="alert">Unable to load dashboard. Check the dates and refresh.</p> : <><Metrics data={current.data} />
+        {current.data.outages && <Sla params={params} dashboard />}</>}
   </>;
 }
 

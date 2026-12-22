@@ -28,6 +28,7 @@ const descriptions = {
 
 function summary(action) {
   const [module, operation] = action.split('.');
+  if (module === 'sla') return 'SLA policy published';
   if (module === 'inventory') return 'Stock operation: ' + operation;
   if (module === 'safety_permits') return 'Permit operation: ' + operation;
   if (module === 'reports') return 'Report exported: ' + operation;

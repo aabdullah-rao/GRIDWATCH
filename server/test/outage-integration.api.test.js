@@ -1,3 +1,4 @@
+import { detectBreaches, completeMilestone, state } from '../src/services/sla-tracking.service.js';
 import { outageScopes, parseScopes } from '../src/config/outage-scopes.js';
 import { seedInfrastructure } from '../src/database/seeds/infrastructure.seed.js';
 import assert from 'node:assert/strict';
@@ -50,7 +51,7 @@ async function exercise(t, api) {
   const dispatcher = await session('Dispatcher');
   const admin = await session('Administrator');
   async function call(method, path, body, actor = agent, headers = {}) {
-    const response = await fetch(api + '/outages' + path, { method, body: JSON.stringify(body),
+    const response = await fetch(api + (path.startsWith('/sla') ? '' : '/outages') + path, { method, body: JSON.stringify(body),
       headers: { 'Content-Type': 'application/json', Origin: env.FRONTEND_URL, 'X-GridWatch-Request': '1',
         Cookie: actor ? accessCookie + '=' + actor.token : '', ...headers } });
     assert.equal(response.headers.get('cache-control'), 'no-store');
@@ -117,7 +118,7 @@ async function exercise(t, api) {
       await db.query('ALTER TABLE unavailable_logs RENAME TO audit_logs');
     }
   });
-  await t.test('explicit scopes, owner submission, review, assessment, links and classification', async () => {
+  await t.test('explicit scopes, owner submission, review, assessment, links and classification', async context => {
     await seedInfrastructure(db.manager);
     const fresh = (await call('POST', '', body)).data;
     const id = fresh.outage_id;
@@ -173,10 +174,17 @@ async function exercise(t, api) {
       assert.equal((await change(dispatcher, '/classification', {}, 4)).status, 409);
       assert.equal((await change(dispatcher, '/classification', assessment, 5)).status, 400);
       assert.equal((await change(dispatcher, '/affected/assets/' + asset_id, {}, 5)).status, 200);
+      const policy = { ...assessment, response_minutes: 10, restoration_minutes: 60, warning_minutes: 5 };
+      const publish = (actor, patch = {}) => call('POST', '/sla/policies', { ...policy, ...patch }, actor);
+      assert.equal((await publish(dispatcher)).status, 403);
+      assert.equal((await publish(admin, { warning_minutes: 11 })).status, 400);
+      assert.equal((await publish(admin)).status, 201);
+      await db.query("UPDATE outages SET reported_at=clock_timestamp()-interval '20 minutes' WHERE outage_id=$1", [id]);
       await db.query('ALTER TABLE audit_logs RENAME TO unavailable_logs');
       try {
         assert.equal((await change(dispatcher, '/classification', {}, 6)).status, 500);
         assert.equal(await db.manager.countBy('OutageStatusHistory', { outage_id: id }), 3);
+        assert.equal((await db.query('SELECT * FROM sla_tracking')).length, 0);
       } finally {
         await db.query('ALTER TABLE unavailable_logs RENAME TO audit_logs');
       }
@@ -189,6 +197,47 @@ async function exercise(t, api) {
       assert.deepEqual(logs.map(row => row.action), ['outages.create', 'outages.associate_zone',
         'outages.submit_report', 'outages.start_review', 'outages.update_priority_severity',
         'outages.associate_asset', 'outages.classify']);
+      await context.test('SLA scope, immutable targets, concurrent detection and late evidence', async () => {
+        const read = actor => call('GET', '/sla?outage_id=' + id, undefined, actor);
+        assert.equal((await read(peer)).status, 404);
+        assert.equal((await read(admin)).status, 403);
+        assert.equal((await call('GET', '/sla', undefined, peer)).data.rows.length, 0);
+        const before = (await read(agent)).data.rows;
+        const report = '/sla?references=' + encodeURIComponent(final.outage_reference);
+        assert.deepEqual((await call('GET', report, undefined, dispatcher)).data.rows, before);
+        assert.deepEqual((await call('GET', report, undefined, peer)).data.rows, []);
+        assert.deepEqual((await call('GET', '/sla?from=2000-01-01&to=2000-01-02', undefined, agent)).data.rows, []);
+        assert.equal((await call('GET', '/sla?from=2000-01-01', undefined, agent)).status, 400);
+        assert.equal((await call('GET', '/sla', undefined, admin)).status, 403);
+        assert.deepEqual(before.map(r => r.status), ['Breached','Pending']);
+        assert.equal(Date.parse(before[1].deadline) - Date.parse(before[0].deadline), 50 * 60000);
+        assert.equal((await publish(admin, { response_minutes: 30 })).status, 201);
+        assert.deepEqual((await read(dispatcher)).data.rows, before);
+        const supervisor = await session('Supervisor');
+        outageScopes.set(supervisor.user_id, { outages: [id], areas: [] });
+        const scans = await Promise.all([detectBreaches(), detectBreaches()]);
+        assert.equal(scans[0] + scans[1], 1);
+        assert.equal(await detectBreaches(), 0);
+        const messages = await db.query("SELECT recipient_user_id FROM notifications WHERE event_type='sla_response'");
+        assert.deepEqual(messages.map(r => r.recipient_user_id).sort(), [dispatcher.user_id, supervisor.user_id].sort());
+        await db.transaction(async m => {
+          await m.query(`INSERT INTO outage_status_history(outage_id,from_status,to_status,changed_at)
+            SELECT outage_id,'Crew Assigned','Response In Progress',deadline FROM sla_tracking
+            WHERE outage_id=$1 AND milestone='response'`, [id]);
+          await completeMilestone(m, id, 'response');
+        });
+        const response = (await read(agent)).data.rows.find(r => r.milestone === 'response');
+        assert.equal(response.status, 'Met');
+        assert.ok(response.breach_detected_at);
+        assert.equal((await call('GET', route)).data.current_status, 'Classified');
+        const deadline = new Date(before[1].deadline);
+        const clock = { deadline, warning_minutes: 5 };
+        assert.equal(state(clock, new Date(+deadline - 300000)), 'Approaching');
+        assert.equal(state(clock, deadline), 'Approaching');
+        assert.equal(state(clock, new Date(+deadline + 1)), 'Breached');
+        assert.equal(state({ ...clock, cancelled: true }, new Date(+deadline + 1)), 'Cancelled');
+        await publish(admin, { severity: 'major' });
+      });
     } finally {
       outageScopes.clear();
     }

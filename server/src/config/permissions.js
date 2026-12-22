@@ -60,6 +60,7 @@ export const permissions = Object.freeze([
   permission('inspections.read', 'View scoped asset inspections and history.', [planner, supervisor, technician]),
   permission('inspections.schedule', 'Schedule asset inspections and define checklists.', [planner]),
   permission('inspections.perform', 'Perform assigned inspections and assess asset condition.', [technician]),
+  permission('sla.configure', 'Publish versioned outage SLA targets.', [admin]),
   permission('inventory.read', 'View scoped stock and movements.', [admin, technician]),
   permission('inventory.register', 'Register area stock items.', [admin]),
   permission('inventory.replenish', 'Replenish area stock.', [admin]),

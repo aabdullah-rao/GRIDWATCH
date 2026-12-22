@@ -1,3 +1,4 @@
+import Sla from '../Sla.jsx';
 import Restoration from './Restoration.jsx';
 import FieldWork from './FieldWork.jsx';
 import CrewAssignments from './CrewAssignments.jsx';
@@ -73,6 +74,7 @@ export function OutageDetailsDialog({ outage: { outage_id }, user, onSaved, ...p
           </div>
         ))}
       </dl>
+      <Sla params={{ outage_id }} />
       {result.workflow && <OutageActions workflow={result.workflow} user={user} onSaved={onSaved}
         pending={pending} setPending={setPending} />}
       {result.panel && <CrewAssignments user={user} panel={result.panel} events={result.changes}

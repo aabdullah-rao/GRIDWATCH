@@ -1,3 +1,4 @@
+import { startMonitor } from './services/sla-tracking.service.js';
 import { once } from 'node:events';
 import { validateAuthConfig } from './utils/jwt.js';
 import app from './app.js';
@@ -24,10 +25,12 @@ try {
   console.log(`GridWatch API running at http://localhost:${env.PORT}`);
   console.log(`Environment: ${env.NODE_ENV}`);
 
+  const stopMonitor = startMonitor();
   let shuttingDown = false;
   const shutdown = (signal) => {
     if (shuttingDown) return;
     shuttingDown = true;
+    stopMonitor();
     console.log(`${signal} received. Shutting down server...`);
     server.close(closeDatabase);
   };

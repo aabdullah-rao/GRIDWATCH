@@ -19,15 +19,15 @@ const expected = {
   Supervisor: [...operations, 'safety_permits.review', 'inspections.read', 'work_orders.read', 'crews.read', 'outages.read', 'outages.cancel',
     'outages.approve_restoration', 'outages.reject_restoration', 'outages.close'],
   'Maintenance Planner': [...planning, 'safety_permits.request', 'inspections.read', 'inspections.schedule', 'work_orders.read', 'work_orders.create', 'work_orders.update'],
-  Administrator: [...planning, 'inventory.read', 'inventory.register', 'inventory.replenish', 'audit_logs.read', 'crews.create', 'crews.update', 'crews.deactivate', 'crews.manage_members',
+  Administrator: [...planning, 'sla.configure', 'inventory.read', 'inventory.register', 'inventory.replenish', 'audit_logs.read', 'crews.create', 'crews.update', 'crews.deactivate', 'crews.manage_members',
     'crews.assign_leader', 'outages.read', 'service_areas.create', 'service_areas.update',
     'service_areas.archive', 'users.read', 'users.create', 'users.update', 'users.assign_role'],
 };
 
 test('catalog has unique valid keys and only the six proposed role grants', () => {
   const actual = {};
-  assert.equal(new Set(permissions.map(row => row.permission_key)).size, 54);
-  assert.equal(permissions.length, 54);
+  assert.equal(new Set(permissions.map(row => row.permission_key)).size, 55);
+  assert.equal(permissions.length, 55);
   for (const row of permissions) {
     assert.match(row.permission_key, /^[a-z_]+\.[a-z_]+$/);
     assert.ok(isPermission(row.permission_key));
@@ -39,8 +39,8 @@ test('catalog has unique valid keys and only the six proposed role grants', () =
   for (const list of Object.values(actual)) list.sort();
   for (const list of Object.values(expected)) list.sort();
   assert.deepEqual(actual, expected);
-  assert.deepEqual(Object.keys(expected).map(name => actual[name].length), [6, 12, 17, 13, 16, 27]);
-  assert.equal(Object.values(actual).flat().length, 91);
+  assert.deepEqual(Object.keys(expected).map(name => actual[name].length), [6, 12, 17, 13, 16, 28]);
+  assert.equal(Object.values(actual).flat().length, 92);
 });
 
 test('action gate ignores client claims, denies unknown keys and has no Administrator bypass', () => {
