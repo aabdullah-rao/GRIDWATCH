@@ -6,8 +6,8 @@ function local(value) {
   return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 }
 
-export default function Schedule({ order, choices, save, onError, finding }) {
-  const [assetId, setAssetId] = useState(order?.asset_id ?? finding?.asset_id ?? '');
+export default function Schedule({ order, choices, save, onError, finding, plan }) {
+  const [assetId, setAssetId] = useState(order?.asset_id ?? plan?.asset_id ?? finding?.asset_id ?? '');
   const area = choices.assets.find(a => a.asset_id === assetId)?.service_area_id;
   const crews = choices.crews.filter(c => c.home_service_area_id === area);
 
@@ -23,12 +23,12 @@ export default function Schedule({ order, choices, save, onError, finding }) {
     if (data.scheduled_start >= data.scheduled_end || Date.parse(data.scheduled_end) <= Date.now()) {
       return onError('End time must be in the future and after the start.');
     }
-    if (!order) data.permit_required = data.permit_required === 'yes';
+    if (!order && !plan) data.permit_required = data.permit_required === 'yes';
     save('', data);
   }
 
   return <form className="order-grid" onSubmit={submit}>
-    {!order && <>
+    {!order && !plan && <>
       <label>Title<input name="title" maxLength={160} defaultValue={finding?.title} required /></label>
       {finding ? <input type="hidden" name="asset_id" value={assetId} /> : <label>Asset<select name="asset_id" required value={assetId} onChange={event => setAssetId(event.target.value)}>
         <option value="">Choose an asset</option>
@@ -47,9 +47,9 @@ export default function Schedule({ order, choices, save, onError, finding }) {
       <option value="">{!area ? 'Choose an asset first' : crews.length ? 'Choose a crew' : 'No active crew in this area'}</option>
       {crews.map(c => <option value={c.crew_id} key={c.crew_id}>{c.crew_name}</option>)}
     </select></label>
-    <label>Priority<select name="priority" defaultValue={order?.priority ?? 'medium'}>
+    {!plan && <label>Priority<select name="priority" defaultValue={order?.priority ?? 'medium'}>
       {['low','medium','high','critical'].map(p => <option key={p}>{p}</option>)}
-    </select></label>
+    </select></label>}
     <label>Start (local time)<input name="scheduled_start" type="datetime-local" required
       defaultValue={local(order?.scheduled_start)} /></label>
     <label>End (local time)<input name="scheduled_end" type="datetime-local" required

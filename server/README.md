@@ -430,7 +430,7 @@ router.post('/:id/diagnosis', trustedRequest, authenticate,
 - Action permission answers whether the user may perform that kind of operation.
   Record access must separately limit both list queries and individual IDs.
 - Define relevant service areas, outage visibility, assignment history, crew
-  membership and maintenance-plan duties for each role. Until approved, deny
+  membership for each role. See Preventive maintenance for approved plan scopes. Until approved, deny
   access outside verified scope. Derive actors from req.user.user_id.
 - For technician work verify the current assignment and crew membership against
   the target outage. For acceptance or rejection verify the assigned recipient.
@@ -886,3 +886,41 @@ The list accepts `search` (literal, case-insensitive crew code/name), `status`
 roster details; archived users and personal account data are excluded. The
 current role grants authorize directory-wide reads. User-to-service-area scope
 is not modeled yet, so the endpoint does not claim per-user geographic filtering.
+
+## Preventive maintenance
+
+Apply migration 1798243200000 through the normal deployment process before
+using Maintenance in the dashboard. Existing grants apply. Configure explicit
+WORK_ORDER_SCOPES service areas for Maintenance Planners, Administrators,
+Dispatchers and Supervisors. Only Planners and Administrators can create and
+edit. Technicians can read plans linked to their current active crew's orders
+and see only those generation entries. Moving an asset outside its original
+area blocks plan access pending review.
+
+Use authenticated /api/maintenance-plans with the usual trusted JSON headers
+for writes. Send the quoted current version in If-Match on changes to an
+existing plan. Refresh after a 409 conflict.
+
+| Method and suffix | Purpose |
+| --- | --- |
+| GET / | Search title, instructions or asset with search, priority, status, due, page and limit |
+| GET /options | Eligible assets for creation |
+| GET /:id | Plan and revision history with authorized order and inspection details |
+| POST / | Create active plan with asset_id, permit_required boolean, title, instructions, frequency, priority and next_due (YYYY-MM-DD) |
+| PATCH /:id | Replace editable fields, omitting immutable asset and permit flag |
+| POST /:id/pause or /:id/activate | Send an empty JSON object. Existing orders and due dates remain unchanged |
+| POST /:id/generate | Supply due_date equal to next_due, crew_id, scheduled_start and scheduled_end in UTC |
+
+Due dates use Asia/Karachi calendar days. Active plans are Overdue, Today or
+Upcoming. Daily and weekly schedules advance by calendar days. Monthly,
+quarterly and yearly schedules clamp to month end and recover the original
+day when possible. Changing date or frequency resets the anchor.
+
+Generation is manual. Only a scoped Maintenance Planner with work_orders.create
+and the existing scheduling grants can book a crew. Each successful generation
+advances one occurrence from its due date, including when catching up.
+Prior dates cannot be reissued. Work order, history, plan revision and audit
+events commit together. Permit-required work remains blocked from execution.
+
+Run node --test test/maintenance.api.test.js from server with the isolated
+PostgreSQL prerequisites. Set PLAYWRIGHT_MODULE for the browser scenario.

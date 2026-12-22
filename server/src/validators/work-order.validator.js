@@ -4,12 +4,12 @@ export function fail(status = 400) {
   throw Object.assign(new Error('Invalid work order request.'), { status });
 }
 
-function fields(input, keys) {
+export function fields(input, keys) {
   if (!input || typeof input !== 'object' || Array.isArray(input) ||
       Object.keys(input).length !== keys.length || keys.some(k => !Object.hasOwn(input, k))) fail();
 }
 
-function text(value, limit) {
+export function text(value, limit) {
   if (typeof value !== 'string' || !value.trim() || value.includes('\0') || [...value.trim()].length > limit) fail();
   return value.trim();
 }

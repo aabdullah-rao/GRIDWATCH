@@ -23,6 +23,7 @@ const navigationGroups = [
     items: [
       { label: 'Assets', to: '/assets' },
       { label: 'Service Areas', to: '/service-areas' },
+      { label: 'Maintenance', to: '/maintenance-plans' },
       { label: 'Inspections', to: '/inspections' },
     ],
   },

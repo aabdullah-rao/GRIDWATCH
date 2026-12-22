@@ -40,6 +40,7 @@ export const routePermissions = Object.freeze({
   '/administration': 'users.read',
   '/assets': 'assets.read',
   '/field-crews': 'crews.read',
+  '/maintenance-plans': 'maintenance_plans.read',
   '/inspections': 'inspections.read',
   '/work-orders': 'work_orders.read',
   '/outages': 'outages.read',

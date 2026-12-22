@@ -1,3 +1,4 @@
+import maintenance from './routes/maintenance.routes.js';
 import inspections from './routes/inspection.routes.js';
 import workOrders from './routes/work-order.routes.js';
 import express from 'express';
@@ -41,6 +42,7 @@ app.use('/api/users', userRoutes);
 app.use('/api/service-areas', serviceAreaRoutes);
 app.use('/api/crews', crewRoutes);
 app.use('/api/work-orders', workOrders);
+app.use('/api/maintenance-plans', maintenance);
 app.use('/api/inspections', inspections);
 app.use('/api', infrastructureLookups);
 app.use('/api/assets', assetRoutes);
