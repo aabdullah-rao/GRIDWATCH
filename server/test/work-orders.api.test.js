@@ -1,3 +1,4 @@
+import { notifyOrder } from '../src/services/notification.service.js';
 import { workAreas } from '../src/config/work-order-scopes.js';
 import { seedInfrastructure } from '../src/database/seeds/infrastructure.seed.js';
 import assert from 'node:assert/strict';
@@ -47,7 +48,7 @@ async function exercise(t, api) {
   }
   const agent = await session('Consumer-Service Agent');
   async function call(method, path, body, actor = agent, headers = {}) {
-    const response = await fetch(api + '/work-orders' + path, { method, body: JSON.stringify(body),
+    const response = await fetch(api + (path.startsWith('/notifications') ? '' : '/work-orders') + path, { method, body: JSON.stringify(body),
       headers: { 'Content-Type': 'application/json', Origin: env.FRONTEND_URL, 'X-GridWatch-Request': '1',
         Cookie: actor ? accessCookie + '=' + actor.token : '', ...headers } });
     assert.equal(response.headers.get('cache-control'), 'no-store');
@@ -127,6 +128,45 @@ async function exercise(t, api) {
     assert.equal((await call('PATCH', path, schedule, planner, rev(1))).status, 409);
     assert.equal((await call('GET', '?search=transformer&priority=critical', undefined, supervisor)).meta.total, 1);
     assert.equal((await call('GET', path, undefined, other)).status, 404);
+  });
+  await t.test('notification retries, isolated inbox and read timestamps', async () => {
+    const [order] = await db.query('SELECT * FROM work_orders WHERE work_order_id=$1',[path.slice(1)]);
+    const inbox = (suffix='',actor=tech,body,headers={}) => call(body ? 'POST':'GET',
+      '/notifications'+suffix,body,actor,headers);
+    const count = async actor => (await inbox('/unread-count',actor)).data.unread_count;
+    assert.equal((await inbox('',null)).status,401);
+    assert.equal((await inbox('?status=invalid')).status,400);
+    assert.equal(await count(tech),3);
+    await Promise.all([1,2].map(() => db.transaction(m => notifyOrder(m,order))));
+    assert.equal(await count(tech),3);
+    assert.equal(await count(other),0);
+    const items = (await inbox('?status=unread')).data;
+    assert.equal(items.length,3);
+    assert.equal(items[0].event_type,'work_order_assigned');
+    assert.equal(items[0].related_entity_id,order.work_order_id);
+    const mark = '/' + items[0].notification_id + '/read';
+    assert.equal((await inbox(mark,other,{})).status,404);
+    assert.equal((await inbox(mark,tech,{}, {Origin:'https://invalid.test'})).status,403);
+    assert.equal((await inbox('/01/read',tech,{})).status,400);
+    assert.equal((await inbox('/read-all',other,{})).status,200);
+    assert.equal(await count(tech),3);
+    assert.equal((await inbox(mark,tech,{})).status,200);
+    const [read] = (await inbox('?status=read')).data;
+    assert.ok(read.read_at);
+    assert.equal((await inbox(mark,tech,{})).status,200);
+    assert.equal((await inbox('?status=read')).data[0].read_at,read.read_at);
+    assert.equal(await count(tech),2);
+    await inbox('/read-all',tech,{});
+    assert.equal(await count(tech),0);
+    assert.equal((await inbox('?status=read')).data.length,3);
+  });
+  await t.test('notification failure rolls back the schedule', async () => {
+    await db.query("ALTER TABLE notifications ADD CONSTRAINT test_failure CHECK(event_type <> 'work_order_assigned') NOT VALID");
+    try {
+      const before = await db.query('SELECT count(*) FROM work_orders');
+      assert.equal((await create({ scheduled_start:time(4),scheduled_end:time(5) })).status,500);
+      assert.deepEqual(await db.query('SELECT count(*) FROM work_orders'),before);
+    } finally { await db.query('ALTER TABLE notifications DROP CONSTRAINT test_failure'); }
   });
   await t.test('technician workflow, rollback, history and stale decisions', async () => {
     const write = (action, body, version, user = tech) => call('POST', path + '/' + action, body, user, rev(version));

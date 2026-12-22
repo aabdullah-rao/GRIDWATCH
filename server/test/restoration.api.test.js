@@ -173,6 +173,12 @@ async function exercise(t, api) {
       ['restorations.submit','restorations.reject','diagnoses.repair_activity','restorations.submit',
         'restorations.approve','assignments.complete','outages.close']);
   });
+  await t.test('notification delivery to scoped recipients', async () => {
+    const rows0 = await db.query('SELECT DISTINCT event_type FROM notifications WHERE recipient_user_id=$1',[supervisor.user_id]);
+    for (const type of ["restoration_requested"]) assert.ok(rows0.some(row => row.event_type === type),type);
+    const rows1 = await db.query('SELECT DISTINCT event_type FROM notifications WHERE recipient_user_id=$1',[tech.user_id]);
+    for (const type of ["restoration_approved","restoration_rejected"]) assert.ok(rows1.some(row => row.event_type === type),type);
+  });
   if (process.env.PLAYWRIGHT_MODULE) {
     const { exerciseBrowser } = await import('./e2e/restoration.browser.mjs');
     const next = await fixture();

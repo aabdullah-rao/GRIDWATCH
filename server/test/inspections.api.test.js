@@ -171,6 +171,10 @@ async function exercise(t, api) {
     const future = await create({ scheduled_start: time(4), scheduled_end: time(6) });
     assert.equal((await call('POST', '/' + future.data.inspection_id + '/start', {}, tech, rev(1))).status, 409);
   });
+  await t.test('notification delivery to scoped recipients', async () => {
+    const rows0 = await db.query('SELECT DISTINCT event_type FROM notifications WHERE recipient_user_id=$1',[tech.user_id]);
+    for (const type of ["inspection_assigned"]) assert.ok(rows0.some(row => row.event_type === type),type);
+  });
   if (process.env.PLAYWRIGHT_MODULE) {
     const { exerciseBrowser } = await import('./e2e/inspections.browser.mjs');
     await db.manager.insert('TechnicianProfile', { technician_id: other.user_id });

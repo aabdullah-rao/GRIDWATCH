@@ -18,6 +18,7 @@ export default function AppLayout() {
   const administration = useMatch('/administration');
   const crews = useMatch('/field-crews');
   const assets = useMatch('/assets');
+  const notifications = useMatch('/notifications');
   const maintenance = useMatch('/maintenance-plans');
   const inspections = useMatch('/inspections');
   const orders = useMatch('/work-orders');
@@ -53,7 +54,7 @@ export default function AppLayout() {
     >
       <a className="skip-link" href="#main">Skip to content</a>
       <Header
-        title={maintenance ? 'Maintenance' : inspections ? 'Inspections' : orders ? 'Work Orders' : administration ? 'Administration' : crews ? 'Field Crews' : assets ? 'Assets Management' : outages ? 'Outages' : serviceAreas ? 'Service Areas' : 'Dashboard'}
+        title={notifications ? 'Notifications' : maintenance ? 'Maintenance' : inspections ? 'Inspections' : orders ? 'Work Orders' : administration ? 'Administration' : crews ? 'Field Crews' : assets ? 'Assets Management' : outages ? 'Outages' : serviceAreas ? 'Service Areas' : 'Dashboard'}
         menuButtonRef={menuButton}
         isMobileOpen={isMobileOpen}
         onMenuToggle={() => setMobileOpen((open) => !open)}

@@ -1,3 +1,4 @@
+import { notifyInspection } from './notification.service.js';
 import db from '../config/data-source.js';
 import { workAreas } from '../config/work-order-scopes.js';
 import { hasRoleGrant } from './transaction-permission.service.js';
@@ -221,6 +222,7 @@ export async function changeInspection(user, action, id, itemId, expected, body)
       await m.query(`INSERT INTO inspection_history(inspection_id,version,actor_id,action,details)
         VALUES ($1,$2,$3,$4,$5)`, [row.inspection_id,row.version,auth.uid,action,details]);
       await writeAudit(m, { actorId: auth.uid, action: 'inspections.' + action, inspectionId: row.inspection_id });
+      if (action === 'schedule') await notifyInspection(m,row.inspection_id,body.technician_id);
       return { inspection_id: row.inspection_id, version: row.version, ...details };
     });
   } catch (error) {

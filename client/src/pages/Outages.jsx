@@ -1,3 +1,4 @@
+import { useNotificationTarget } from './useNotificationTarget.js';
 import api from '../services/api.js';
 import { useAuth } from '../auth/AuthContext.js';
 import { useEffect, useState } from 'react';
@@ -12,7 +13,8 @@ const initialQuery = { page: 1, limit: 20, search: '' };
 
 export default function Outages() {
   const [query, setQuery] = useState(initialQuery);
-  const [dialog, setDialog] = useState(null);
+  const target = useNotificationTarget();
+  const [dialog, setDialog] = useState(() => target ? { trigger: document.body, outage: { outage_id: target } } : null);
   const { user } = useAuth();
   const owner = user.role.role_name === 'Consumer-Service Agent' && user.permissions.includes('outages.read');
   const technician = user.role.role_name === 'Field Technician' && user.permissions.includes('assignments.read');

@@ -1,3 +1,4 @@
+import { notifyDispatch } from './notification.service.js';
 import { isValidId } from '../utils/id.js';
 import { hasRoleGrant } from './transaction-permission.service.js';
 import { requireAssignmentMember, requireCrewLeader } from './record-authorization.service.js';
@@ -125,6 +126,7 @@ export function dispatchAdapters(req, operation, db, audit) {
       const event = queue ? { action: 'outages.queue_crew', outageId: id }
         : { action: 'assignments.' + operation, assignmentId };
       if (await audit(m, { ...event, actorId: uid }) !== true) throw new Error('Audit failed.');
+      if (!queue) await notifyDispatch(m,operation,assignmentId);
       return 'committed';
     });
   }

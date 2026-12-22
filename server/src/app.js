@@ -1,3 +1,4 @@
+import notifications from './routes/notification.routes.js';
 import maintenance from './routes/maintenance.routes.js';
 import inspections from './routes/inspection.routes.js';
 import workOrders from './routes/work-order.routes.js';
@@ -38,6 +39,7 @@ app.use(cors({
 // Omit URLs, headers and bodies from request logs.
 app.use(morgan(':method :status :response-time ms'));
 app.use('/api/auth', authRoutes);
+app.use('/api/notifications', notifications);
 app.use('/api/users', userRoutes);
 app.use('/api/service-areas', serviceAreaRoutes);
 app.use('/api/crews', crewRoutes);

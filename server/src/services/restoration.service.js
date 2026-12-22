@@ -1,3 +1,4 @@
+import { notifyRestoration } from './notification.service.js';
 import { isDeepStrictEqual } from 'node:util';
 import { IsNull } from 'typeorm';
 import { outageScopes } from '../config/outage-scopes.js';
@@ -113,6 +114,7 @@ export async function submit(m, actor, target, body, expected, audit) {
   [id, assignmentId, actor.user_id, type, recovered, evidence.trim(), JSON.stringify(snapshot), now]);
   await move(m, row, actor, pending, { restoration_submitted_by: actor.user_id,
     restoration_type: type, actual_restoration_at: recovered }, now);
+  await notifyRestoration(m,'submit',saved.submission_id);
   await log(m, audit, actor, { action: 'restorations.submit', submissionId: saved.submission_id });
 }
 
@@ -169,5 +171,6 @@ export async function decide(m, actor, target, action, body, expected, audit) {
   await move(m, row, actor, approving ? 'Restored' : 'Repair In Progress',
     approving ? { restoration_approved_by: uid, restoration_approved_at: now }
       : { restoration_submitted_by: null, actual_restoration_at: null, restoration_type: null }, now);
+  await notifyRestoration(m,action,submissionId);
   await log(m, audit, actor, { action: 'restorations.' + action, submissionId });
 }

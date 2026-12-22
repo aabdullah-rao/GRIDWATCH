@@ -1,3 +1,4 @@
+import { useNotificationTarget } from './useNotificationTarget.js';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { useAuth } from '../auth/AuthContext.js';
@@ -15,7 +16,8 @@ export default function WorkOrders() {
   const { user } = useAuth();
   const [query, setQuery] = useState(initial);
   const [response, setResponse] = useState(null);
-  const [dialog, setDialog] = useState(null);
+  const target = useNotificationTarget();
+  const [dialog, setDialog] = useState(() => target ? { trigger: document.body, id: target } : null);
   const [notice, setNotice] = useState('');
   const result = response?.query === query ? response : null;
   const can = key => user.permissions.includes('work_orders.' + key);

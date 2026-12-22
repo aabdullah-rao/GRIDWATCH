@@ -1,3 +1,4 @@
+import NotificationIndicator from './NotificationIndicator.jsx';
 import { useState, useEffect } from 'react';
 import Icon from './Icon.jsx';
 import ThemeToggle from './ThemeToggle.jsx';
@@ -44,6 +45,7 @@ export default function Header({
       </button>
       <h1 className="header__title">{title}</h1>
       <LocalTime />
+      <NotificationIndicator key={user.user_id} />
       <ThemeToggle />
       <div className="header__account">
         <div className="header__identity">
