@@ -5,7 +5,7 @@ import { requirePermission } from '../middleware/permission.middleware.js';
 import { isValidId } from '../utils/id.js';
 import { fail } from '../validators/work-order.validator.js';
 import { planInput, planFilters } from '../validators/maintenance.validator.js';
-import { readPlans, changePlan } from '../services/maintenance.service.js';
+import { readPlans, changePlan, MaintenanceScopeRequired } from '../services/maintenance.service.js';
 
 const router = Router();
 router.use((req, res, next) => {
@@ -42,5 +42,13 @@ for (const [path, action, message] of [
       res.status(['create','generate'].includes(action) ? 201 : 200).json({ success: true, message, data });
     });
 }
+
+router.use((error, req, res, next) => {
+  if (!(error instanceof MaintenanceScopeRequired)) return next(error);
+  res.status(403).json({
+    success: false, code: 'MAINTENANCE_SCOPE_REQUIRED',
+    message: 'No maintenance service areas are assigned to your account.', data: null,
+  });
+});
 
 export default router;

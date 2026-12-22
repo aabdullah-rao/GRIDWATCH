@@ -1,3 +1,4 @@
+import { workAreas } from '../../src/config/work-order-scopes.js';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
@@ -6,7 +7,7 @@ import { isAbsolute } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { accessCookie } from '../../src/utils/auth-cookie.js';
 
-export async function exerciseBrowser(api, env, planner, tech) {
+export async function exerciseBrowser(api, env, planner, tech, admin) {
   const module = process.env.PLAYWRIGHT_MODULE;
   const { chromium } = await import(isAbsolute(module) ? pathToFileURL(module).href : module);
   const socket = createServer().listen(0, '127.0.0.1');
@@ -26,7 +27,7 @@ export async function exerciseBrowser(api, env, planner, tech) {
       await new Promise(resolve => setTimeout(resolve, 100));
     }
     browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE || undefined });
-    for (const actor of [planner, tech]) {
+    for (const actor of [admin, planner, tech]) {
       const context = await browser.newContext({ viewport: actor === tech
         ? { width: 390, height: 844 } : { width: 1440, height: 900 } });
       try {
@@ -38,6 +39,39 @@ export async function exerciseBrowser(api, env, planner, tech) {
         await page.goto(origin + '/maintenance-plans');
         const dialog = page.getByRole('dialog');
         const field = name => dialog.locator('[name=' + name + ']');
+        if (actor === admin) {
+          const create = button('New plan');
+          await page.getByRole('table').waitFor();
+          // Simulate a scope change between loading the directory and opening the form.
+          workAreas.delete(admin.user_id);
+          await create.click();
+          await dialog.getByText(/WORK_ORDER_SCOPES/).waitFor();
+          await button('Close dialog').click();
+          await page.reload();
+          await page.getByText(/WORK_ORDER_SCOPES/).waitFor();
+          assert.ok(await create.isDisabled());
+          workAreas.set(admin.user_id,['99999']);
+          await button('Retry').click();
+          await create.click();
+          await dialog.getByText(/No eligible assets/).waitFor();
+          await button('Close dialog').click();
+          workAreas.set(admin.user_id,workAreas.get(planner.user_id));
+          await create.click();
+          await field('asset_id').selectOption({index:1});
+          await field('permit_required').selectOption('no');
+          await field('title').fill('Administrator check');
+          await field('instructions').fill('Inspect connections');
+          await field('next_due').fill('2031-04-30');
+          await button('Create active plan').click();
+          await button('View Administrator check').click();
+          assert.equal(await button('Generate work order').count(),0);
+          await button('Edit plan').click();
+          await field('title').fill('Updated administrator check');
+          await button('Save changes').click();
+          await button('View Updated administrator check').click();
+          await dialog.getByRole('heading',{name:'Updated administrator check'}).waitFor();
+          continue;
+        }
         if (actor === planner) {
           await button('New plan').click();
           await field('asset_id').selectOption({ index:2 });

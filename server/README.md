@@ -905,6 +905,16 @@ edit. Technicians can read plans linked to their current active crew's orders
 and see only those generation entries. Moving an asset outside its original
 area blocks plan access pending review.
 
+If a permitted area-based user has no entry or an empty area list, the API
+returns HTTP 403 with code MAINTENANCE_SCOPE_REQUIRED. The page disables New
+plan until the list loads successfully. Add the approved assignment to the
+existing server WORK_ORDER_SCOPES JSON array, preserving other entries.
+For example, {"user_id":"12","areas":["3"]} uses illustrative decimal strings.
+Use the employee's user ID and only approved service area IDs. Restart the API
+and retry. These areas also govern other work modules subject to their grants.
+An empty options list means no unarchived active assets matched an active
+zone and service area within scope. Check that hierarchy before changing access.
+
 Use authenticated /api/maintenance-plans with the usual trusted JSON headers
 for writes. Send the quoted current version in If-Match on changes to an
 existing plan. Refresh after a 409 conflict.

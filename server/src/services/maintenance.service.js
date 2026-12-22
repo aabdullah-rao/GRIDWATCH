@@ -15,6 +15,10 @@ const columns = `p.plan_id,p.version,p.title,p.asset_id,p.frequency,p.next_due::
   p.permit_required,p.instructions,p.service_area_id,p.anchor_day,a.asset_name,a.asset_tag,s.area_name,${due} AS due`;
 const crewOrders = 'maintenance_occurrences o JOIN work_orders w USING(work_order_id) JOIN crews c USING(crew_id)';
 
+export class MaintenanceScopeRequired extends Error {
+  status = 403;
+}
+
 async function scope(m,user,action) {
   const role = user.role.role_name;
   const tech = role === 'Field Technician';
@@ -28,7 +32,8 @@ async function scope(m,user,action) {
   }
   const areas = workAreas.get(user.user_id) ?? [];
   if (tech ? !await grant('work_orders.read') :
-    !areas.length || !['Administrator','Dispatcher','Supervisor','Maintenance Planner'].includes(role)) fail(403);
+    !['Administrator','Dispatcher','Supervisor','Maintenance Planner'].includes(role)) fail(403);
+  if (!tech && !areas.length) throw new MaintenanceScopeRequired();
   const filter = tech ? `EXISTS (SELECT 1 FROM ${crewOrders} WHERE o.plan_id=p.plan_id AND ${membership})`
     : 'p.service_area_id=ANY($1::bigint[])';
   return { tech, grant, param: tech ? user.user_id : areas,
