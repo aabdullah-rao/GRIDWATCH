@@ -126,12 +126,14 @@ export function createSession(client) {
     return restoring;
   }
 
-  async function login(email, password) {
+  async function login(email, password, roleName) {
     if (state.status !== 'anonymous' || state.busy) return false;
     const started = ++generation;
     set({ ...state, busy: 'login', error: null });
     try {
-      const user = profile(await client.post('/auth/login', { email, password }, authRequest));
+      const credentials = { email, password };
+      if (roleName !== undefined) credentials.role_name = roleName;
+      const user = profile(await client.post('/auth/login', credentials, authRequest));
       if (started !== generation) return false;
       authenticated(user);
       return true;

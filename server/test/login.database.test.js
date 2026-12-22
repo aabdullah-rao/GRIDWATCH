@@ -15,7 +15,7 @@ const target = 'gridwatch_migration_test';
 const origin = 'https://app.example.test';
 Object.assign(env, {
   NODE_ENV: 'production', FRONTEND_URL: origin, JWT_SECRET: randomBytes(32).toString('hex'),
-  JWT_ISSUER: 'test-api', JWT_AUDIENCE: 'test-client', LOGIN_RATE_LIMIT: 9, LOGIN_WINDOW_SECONDS: 60,
+  JWT_ISSUER: 'test-api', JWT_AUDIENCE: 'test-client', LOGIN_RATE_LIMIT: 11, LOGIN_WINDOW_SECONDS: 60,
 });
 const { default: app } = await import('../src/app.js');
 
@@ -90,9 +90,12 @@ test('registered login route with PostgreSQL, cookie, CORS, CSRF and IP limits',
     assert.equal(wrong, unknown);
     const lastLogin = async () => (await manager.findOneByOrFail(User, { user_id })).last_login_at;
     assert.equal(await lastLogin(), null);
+    const mismatch = await failure(await send({ email, password, role_name: 'Administrator' }), 401);
+    assert.equal(mismatch, wrong);
+    assert.equal(await lastLogin(), null);
 
-    async function success(permissions) {
-      const response = await send({ email, password });
+    async function success(permissions, roleSelection) {
+      const response = await send({ email, password, ...(roleSelection ? { role_name: roleSelection } : {}) });
       assert.equal(response.status, 200);
       assert.equal(response.headers.get('cache-control'), 'no-store');
       assert.equal(response.headers.get('access-control-allow-origin'), origin);
@@ -113,6 +116,7 @@ test('registered login route with PostgreSQL, cookie, CORS, CSRF and IP limits',
       return pair;
     }
     await success([]);
+    await success([], role_name);
     assert.ok(await lastLogin() instanceof Date);
     const { permission_id } = await manager.save(Permission, {
       permission_key, module: 'test', description: 'temporary',

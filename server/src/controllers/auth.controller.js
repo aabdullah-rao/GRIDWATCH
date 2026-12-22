@@ -3,12 +3,12 @@ import { validCredentials, verifyCredentials, withPermissions, recordLogin } fro
 import { signToken, lifetimeSeconds } from '../utils/jwt.js';
 
 export async function login(req, res) {
-  const { email, password } = req.body ?? {};
+  const { email, password, role_name: selectedRole } = req.body ?? {};
   if (!validCredentials(email, password)) {
     return res.status(400).json({ success: false, message: 'Invalid email or password format.', data: null });
   }
   const user = await verifyCredentials(email, password);
-  if (!user) {
+  if (!user || (selectedRole !== undefined && selectedRole !== user.role.role_name)) {
     return res.status(401).json({ success: false, message: 'Invalid email or password.', data: null });
   }
 
