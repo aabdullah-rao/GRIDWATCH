@@ -60,6 +60,8 @@ export const permissions = Object.freeze([
   permission('inspections.read', 'View scoped asset inspections and history.', [planner, supervisor, technician]),
   permission('inspections.schedule', 'Schedule asset inspections and define checklists.', [planner]),
   permission('inspections.perform', 'Perform assigned inspections and assess asset condition.', [technician]),
+  permission('safety_permits.request', 'Submit scoped work order permits.', [planner]),
+  permission('safety_permits.review', 'Review and revoke scoped work order permits.', [supervisor]),
   permission('work_orders.read', 'View scoped work orders and their history.', [planner, supervisor, technician]),
   permission('work_orders.create', 'Schedule work orders for assets and crews.', [planner]),
   permission('work_orders.update', 'Revise scheduled work orders.', [planner]),

@@ -1,3 +1,4 @@
+import { permitDetails, currentPermit, changePermit, endPermit, verifyExecution } from './safety-permit.service.js';
 import { crewMembership } from './crew-membership.sql.js';
 import { notifyOrder } from './notification.service.js';
 import db from '../config/data-source.js';
@@ -87,7 +88,7 @@ export function orderDetail(user, id) {
     const row = await get(m, user, await authorize(m, user, 'read'), id);
     const history = await m.query(`SELECT version,action,occurred_at,note,snapshot
       FROM work_order_history WHERE work_order_id=$1 ORDER BY version DESC`, [id]);
-    return { ...row, history };
+    return { ...row, history, ...(row.permit_required ? await permitDetails(m, id) : {}) };
   });
 }
 
@@ -107,6 +108,26 @@ async function resources(m, user, areas, asset, crew, previous, planning) {
   return resource.service_area_id;
 }
 
+export function permitOperation(user, id, expected, action, body) {
+  return db.transaction(async m => {
+    const role = action === 'request' ? planner : action === 'activate' ? field : 'Supervisor';
+    const key = action === 'activate' ? 'work_orders.progress' :
+      action === 'request' ? 'safety_permits.request' : 'safety_permits.review';
+    if (user.role.role_name !== role || !await hasRoleGrant(m, user.user_id, 'work_orders.read', role, true) ||
+        !await hasRoleGrant(m, user.user_id, key, role, true)) fail(403);
+    const areas = await authorize(m, user, 'read');
+    const order = await get(m, user, areas, id, true);
+    if (expected !== '"' + order.version + '"') fail(409);
+    if (action === 'activate') {
+      if (!order.permit_required || order.status !== 'In Progress') fail(409);
+      await resources(m, user, areas, order.asset_id, order.crew_id, order, false);
+      await verifyExecution(m, user, order, action, body.permit_id);
+    } else {
+      await changePermit(m, user, order, action, body);
+    }
+  });
+}
+
 export async function writeOrder(user, action, id, expected, data, manager = db) {
   try {
     return await manager.transaction(async m => {
@@ -122,6 +143,11 @@ export async function writeOrder(user, action, id, expected, data, manager = db)
       if (planning) {
         const params = [crew, data.priority, data.scheduled_start, data.scheduled_end];
         if (before) {
+          if (before.permit_required) {
+            const live = await currentPermit(m, before);
+            if (live) await endPermit(m, user, live, live.expired ? 'Expired' : 'Cancelled',
+              live.expired ? 'expire' : 'cancel', 'Schedule updated');
+          }
           [saved] = await m.query(`WITH changed AS (UPDATE work_orders SET crew_id=$1,priority=$2,
             scheduled_start=$3,scheduled_end=$4,version=version+1 WHERE work_order_id=$5 AND version=$6
             RETURNING work_order_id) SELECT * FROM changed`, [...params, id, before.version]);
@@ -132,7 +158,8 @@ export async function writeOrder(user, action, id, expected, data, manager = db)
           [...params, asset, area, data.title, data.instructions, data.permit_required, user.user_id]);
         }
       } else {
-        if (before.permit_required) fail(403);
+        if (!before.permit_required && data.permit_id) fail();
+        const permit = before.permit_required && await verifyExecution(m, user, before, action, data.permit_id);
         const [{ now }] = await m.query('SELECT clock_timestamp() AS now');
         if (action === 'start' && (now < before.scheduled_start || now >= before.scheduled_end)) fail(409);
         if (action === 'progress' && data.progress <= before.progress) fail(409);
@@ -141,6 +168,7 @@ export async function writeOrder(user, action, id, expected, data, manager = db)
           started_at=coalesce(started_at,$3),completed_at=$4,version=version+1
           WHERE work_order_id=$5 AND version=$6 RETURNING work_order_id) SELECT * FROM changed`,
         [done ? 'Completed' : 'In Progress', data.progress ?? 0, now, done ? now : null, id, before.version]);
+        if (done && permit) await endPermit(m, user, permit, 'Closed', 'close', null);
       }
       if (!saved) fail(409);
       const order = await get(m, user, areas, saved.work_order_id);
@@ -151,6 +179,7 @@ export async function writeOrder(user, action, id, expected, data, manager = db)
       return order;
     });
   } catch (error) {
+    if (error.constraint === 'work_order_permit_guard') fail(403);
     if (['23P01','23505','40P01'].includes(error.code)) fail(409);
     throw error;
   }

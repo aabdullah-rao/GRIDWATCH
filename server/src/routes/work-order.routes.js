@@ -4,7 +4,7 @@ import trustedRequest from '../middleware/trustedRequest.middleware.js';
 import { requirePermission } from '../middleware/permission.middleware.js';
 import { isValidId } from '../utils/id.js';
 import { fail, filters, validateOrder } from '../validators/work-order.validator.js';
-import { listOrders, options, orderDetail, writeOrder } from '../services/work-order.service.js';
+import { permitOperation, listOrders, options, orderDetail, writeOrder } from '../services/work-order.service.js';
 
 const router = Router();
 router.use((req, res, next) => {
@@ -40,6 +40,19 @@ for (const [action, method, path, message] of [
           (!isValidId(id) || !/^"[1-9]\d{0,9}"$/.test(expected)))) fail();
       const data = await writeOrder(req.user, action, id, expected, validateOrder(action, req.body));
       res.status(action === 'create' ? 201 : 200).json({ success: true, message, data });
+    });
+}
+
+for (const action of ['request', 'approve', 'reject', 'revoke', 'expire', 'activate']) {
+  const key = action === 'request' ? 'safety_permits.request' :
+    action === 'activate' ? 'work_orders.progress' : 'safety_permits.review';
+  router.post('/:id/permits/' + action, trustedRequest, requirePermission(key),
+    express.json({ limit: '64kb' }), async (req, res) => {
+      const expected = req.get('If-Match');
+      if (Object.keys(req.query).length || !isValidId(req.params.id) || !/^"[1-9]\d{0,9}"$/.test(expected)) fail();
+      if (action === 'activate' && (!isValidId(req.body?.permit_id) || Object.keys(req.body).length !== 1)) fail();
+      await permitOperation(req.user, req.params.id, expected, action, req.body);
+      res.json({ success: true, message: 'Permit updated.', data: null });
     });
 }
 

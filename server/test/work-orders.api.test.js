@@ -1,3 +1,4 @@
+import { permissions } from '../src/config/permissions.js';
 import { notifyOrder } from '../src/services/notification.service.js';
 import { workAreas } from '../src/config/work-order-scopes.js';
 import { seedInfrastructure } from '../src/database/seeds/infrastructure.seed.js';
@@ -90,17 +91,18 @@ async function exercise(t, api) {
   await t.test('area and role boundaries, trust checks, validation and idempotent seeding', async () => {
     await db.query("DELETE FROM role_permissions WHERE permission_id IN (SELECT permission_id FROM permissions WHERE module='inspections')");
     await db.query("DELETE FROM permissions WHERE module='inspections'");
-    assert.equal(await db.manager.count('Permission'), 44);
-    assert.equal(await db.manager.count('RolePermission'), 78);
+    const grants = permissions.flatMap(p => p.roles).length;
+    assert.equal(await db.manager.count('Permission'), permissions.length - 3);
+    assert.equal(await db.manager.count('RolePermission'), grants - 5);
     assert.deepEqual(await seedPermissions(db.manager), { roles: 0, permissions: 3, mappings: 5 });
     await db.query("DELETE FROM role_permissions WHERE permission_id IN (SELECT permission_id FROM permissions WHERE module='work_orders')");
     await db.query("DELETE FROM permissions WHERE module='work_orders'");
-    assert.equal(await db.manager.count('Permission'), 42);
-    assert.equal(await db.manager.count('RolePermission'), 76);
+    assert.equal(await db.manager.count('Permission'), permissions.length - 5);
+    assert.equal(await db.manager.count('RolePermission'), grants - 7);
     assert.deepEqual(await seedPermissions(db.manager), { roles: 0, permissions: 5, mappings: 7 });
     assert.deepEqual(await seedPermissions(db.manager), { roles: 0, permissions: 0, mappings: 0 });
-    assert.equal(await db.manager.count('Permission'), 47);
-    assert.equal(await db.manager.count('RolePermission'), 83);
+    assert.equal(await db.manager.count('Permission'), permissions.length);
+    assert.equal(await db.manager.count('RolePermission'), grants);
     assert.equal((await call('GET', '', undefined, null)).status, 401);
     for (const person of [supervisor, admin, tech]) assert.equal((await create({}, person)).status, 403);
     assert.equal((await call('POST', '', input, planner, { Origin: 'https://invalid.test' })).status, 403);
@@ -203,7 +205,84 @@ async function exercise(t, api) {
     assert.equal(blocked.status, 201);
     assert.equal((await call('POST', '/' + blocked.data.work_order_id + '/start', {}, tech, rev(1))).status, 403);
   });
+  await t.test('scoped permit decisions, expiry, audit rollback and restricted execution', async () => {
+    const [row] = await db.query('SELECT work_order_id FROM work_orders WHERE permit_required');
+    const base = '/' + row.work_order_id;
+    const post = (op, body, actor, version = 1) => call('POST', base + '/' + op, body, actor, rev(version));
+    const history = async () => (await call('GET', base, undefined, planner)).data.permits;
+    const confirmations = ['Fixture A', 'Fixture B'];
+    process.env.SAFETY_PERMIT_CHECKLIST = '[]';
+    const request = () => post('permits/request', { confirmations }, planner);
+    assert.equal((await request()).status, 409);
+    process.env.SAFETY_PERMIT_CHECKLIST = JSON.stringify(confirmations);
+    assert.equal((await post('permits/request', { confirmations: [] }, planner)).status, 400);
+    assert.deepEqual((await Promise.all([request(), request()])).map(r => r.status).sort(), [200,409]);
+    let permit_id = (await history())[0].permit_id;
+    const decide = (action, actor = supervisor, version = 1) => post('permits/' + action,
+      ['reject','revoke'].includes(action) ? { permit_id, reason: 'Fixture decision' } : { permit_id }, actor, version);
+    assert.equal((await decide('approve', planner)).status, 403);
+    assert.equal((await decide('approve', await session('Supervisor'))).status, 403);
+    assert.equal((await decide('reject')).status, 200);
+    assert.equal((await post('start', { permit_id }, tech)).status, 403);
+    assert.equal((await request()).status, 200);
+    assert.equal((await decide('approve')).status, 409);
+    permit_id = (await history())[0].permit_id;
+    await db.query("ALTER TABLE audit_logs ADD CONSTRAINT fail_permit CHECK(action<>'safety_permits.approve') NOT VALID");
+    try {
+      assert.equal((await decide('approve')).status, 500);
+      assert.equal((await history())[0].status, 'Submitted');
+    } finally { await db.query('ALTER TABLE audit_logs DROP CONSTRAINT fail_permit'); }
+    assert.equal((await decide('approve')).status, 200);
+    await db.query("UPDATE safety_permits SET valid_until=now()-interval '1 minute' WHERE permit_id=$1", [permit_id]);
+    assert.equal((await history())[0].status, 'Expired');
+    assert.equal((await post('start', { permit_id }, tech)).status, 403);
+    assert.equal((await decide('expire')).status, 200);
+    assert.equal((await request()).status, 200);
+    permit_id = (await history())[0].permit_id;
+    assert.equal((await decide('approve')).status, 200);
+    assert.equal((await post('start', { permit_id }, other)).status, 404);
+    assert.equal((await post('start', { permit_id }, tech)).status, 200);
+    assert.equal((await decide('revoke', supervisor, 2)).status, 200);
+    assert.equal((await post('progress', { progress: 20, note: 'Test' }, tech, 2)).status, 403);
+    assert.equal((await post('complete', { note: 'Test' }, tech, 2)).status, 403);
+    assert.equal((await post('permits/request', { confirmations }, planner, 2)).status, 200);
+    permit_id = (await history())[0].permit_id;
+    assert.equal((await decide('approve', supervisor, 2)).status, 200);
+    assert.equal((await decide('activate', tech, 2)).status, 200);
+    assert.equal((await post('complete', { note: 'Test' }, tech, 2)).status, 200);
+    assert.deepEqual((await history()).map(p => p.status), ['Closed','Revoked','Expired','Rejected']);
+    assert.equal((await db.query("SELECT * FROM audit_logs WHERE action='safety_permits.close'")).length, 1);
+  });
+  await t.test('role changes cannot enable self-review and schedule changes invalidate approval', async () => {
+    const booked = await create({ permit_required: true, scheduled_start: time(4), scheduled_end: time(5) });
+    assert.equal(booked.status, 201);
+    const base = '/' + booked.data.work_order_id;
+    const submit = { confirmations: ['Fixture A', 'Fixture B'] };
+    assert.equal((await call('POST', base + '/permits/request', submit, planner, rev(1))).status, 200);
+    const detail = async () => (await call('GET', base, undefined, supervisor)).data.permits[0];
+    const { permit_id } = await detail();
+    const approve = actor => call('POST', base + '/permits/approve', { permit_id }, actor, rev(1));
+    const changeRole = async role_name => {
+      const { role_id } = await db.manager.findOneByOrFail('Role', { role_name });
+      await db.manager.update('User', { user_id: planner.user_id }, { role_id });
+    };
+    await changeRole('Supervisor');
+    try {
+      assert.equal((await approve(planner)).status, 403);
+    } finally { await changeRole('Maintenance Planner'); }
+    assert.equal((await approve(supervisor)).status, 200);
+    const update = { ...schedule, scheduled_start: time(5), scheduled_end: time(6) };
+    assert.equal((await call('PATCH', base, update, planner, rev(1))).status, 200);
+    const previous = await detail();
+    assert.equal(previous.status, 'Cancelled');
+    assert.equal(previous.decision, 'Approved');
+    await assert.rejects(db.query("UPDATE work_orders SET status='In Progress',started_at=now() WHERE work_order_id=$1",
+      [booked.data.work_order_id]), { code: '23514', constraint: 'work_order_permit_guard' });
+  });
   if (process.env.PLAYWRIGHT_MODULE) {
+    const scheduled = await create({ title: 'Browser permit', asset_id: assets[1].asset_id,
+      crew_id: crews[1].crew_id, permit_required: true });
+    assert.equal(scheduled.status, 201);
     const { exerciseBrowser } = await import('./e2e/work-orders.browser.mjs');
     await t.test('browser scheduling through completion', () => exerciseBrowser(api, env, planner, tech, supervisor));
   }

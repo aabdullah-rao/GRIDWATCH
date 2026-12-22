@@ -26,7 +26,7 @@ export async function exerciseBrowser(api, env, planner, tech, supervisor) {
       await new Promise(resolve => setTimeout(resolve, 100));
     }
     browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE || undefined });
-    for (const actor of [planner, tech, supervisor]) {
+    for (const [step, actor] of [planner, tech, supervisor, planner, supervisor, tech].entries()) {
       const context = await browser.newContext({ viewport: actor === tech
         ? { width: 390, height: 844 } : { width: 1440, height: 900 } });
       try {
@@ -43,7 +43,20 @@ export async function exerciseBrowser(api, env, planner, tech, supervisor) {
           await button('View Browser inspection').click();
           await dialog.getByRole('heading', { name: 'Work history' }).waitFor();
         };
-        if (actor === planner) {
+        if (step >= 3) {
+          await button('View Browser permit').click();
+          await dialog.getByRole('heading', { name: 'Work history' }).waitFor();
+          if (actor === planner) {
+            await dialog.getByLabel('Fixture A').check();
+            await dialog.getByLabel('Fixture B').check();
+            await button('Request permit').click();
+          } else if (actor === supervisor) {
+            await button('Approve permit').click();
+          } else {
+            await button('Activate permit and start work').click();
+          }
+          await page.getByText(actor === tech ? 'Work started.' : 'Permit updated.', { exact: true }).waitFor();
+        } else if (actor === planner) {
           await button('New work order').click();
           await field('title').fill('Browser inspection');
           await field('asset_id').selectOption({ index: 1 });

@@ -1,3 +1,4 @@
+import WorkOrderPermits from './WorkOrderPermits.jsx';
 import Schedule from './WorkOrderSchedule.jsx';
 import { useEffect, useState } from 'react';
 import api from '../services/api.js';
@@ -9,16 +10,23 @@ const time = value => new Date(value).toLocaleString();
 function Execution({ order, save, can }) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
-    if (order.status !== 'Scheduled' || order.permit_required) return;
+    if (order.status !== 'Scheduled' && !order.permit_required) return;
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, [order.status, order.permit_required]);
-  if (order.permit_required) return <p>Permit required. Execution is blocked until permit verification is available.</p>;
+  const permit = order.permits?.[0];
+  if (order.permit_required && order.status !== 'Completed') {
+    if (now >= Date.parse(order.scheduled_end)) return <p>Execution blocked. The permit window has ended.</p>;
+    if (permit?.status !== (order.status === 'Scheduled' ? 'Approved' : 'Active')) {
+      return <p>Execution blocked. Permit {permit?.status ?? 'missing'}. {order.status === 'Scheduled'
+        ? 'Supervisor approval required.' : 'An active permit is required.'}</p>;
+    }
+  }
   if (order.status === 'Scheduled' && can('progress')) {
     if (now < Date.parse(order.scheduled_start) || now >= Date.parse(order.scheduled_end)) {
       return <p>Work can start only during the scheduled window.</p>;
     }
-    return <button type="button" className="primary-action" onClick={() => save('/start', {})}>Start work</button>;
+    return <button type="button" className="primary-action" onClick={() => save('/start', permit ? { permit_id: permit.permit_id } : {})}>{permit ? 'Activate permit and start work' : 'Start work'}</button>;
   }
   if (order.status !== 'In Progress') return null;
   return <>
@@ -89,6 +97,7 @@ export default function WorkOrderDialog({ id, trigger, can, onClose, onSaved }) 
         <p>{order.asset_tag} - {order.asset_name} &middot; {order.area_name} &middot; {order.crew_name}</p>
         <p>{time(order.scheduled_start)} to {time(order.scheduled_end)}</p>
         <p>{order.instructions}</p>
+        {order.permit_required && <WorkOrderPermits order={order} save={save} can={can} />}
         <Execution order={order} can={can} save={save} />
       </>}
       {info?.choices && <Schedule choices={info.choices} order={order} save={save} onError={setError} />}
