@@ -13,6 +13,7 @@ const admin = 'Administrator';
 const staff = new Set([
   'Consumer-Service Agent', 'Dispatcher', 'Field Technician', 'Supervisor', 'Maintenance Planner',
 ]);
+export const isStaffRole = name => staff.has(name);
 const fields = new Set(['full_name', 'email', 'password', 'role_name', 'employee_no', 'phone']);
 
 export class ProvisioningError extends Error {
@@ -71,7 +72,7 @@ async function checkFirstAdmin(tx, role_id) {
   }
 }
 
-async function insertAccount(manager, details, password, actorId) {
+async function insertAccount(manager, details, password, actorId, requireAudit) {
   const { role_name, ...profile } = details;
   try {
     return await manager.transaction(async tx => {
@@ -100,7 +101,7 @@ async function insertAccount(manager, details, password, actorId) {
         ...profile, role_id: role.role_id, password_hash: await hashPassword(password),
         account_status: 'active', is_active: true,
       });
-      if (role_name !== admin && env.AUDIT_REQUIRED) {
+      if (role_name !== admin && (requireAudit || env.AUDIT_REQUIRED)) {
         await writeAudit(tx, { action: 'users.create', actorId, userId: result.identifiers[0].user_id });
       }
       return {
@@ -117,12 +118,12 @@ async function insertAccount(manager, details, password, actorId) {
   }
 }
 
-export function createEmployee(input, manager = db, actorId) {
+export function createEmployee(input, manager = db, actorId, requireAudit = false) {
   const details = validateAccount(input);
   if (!staff.has(details.role_name)) {
     throw new ProvisioningError(403, 'Administrator provisioning is forbidden.');
   }
-  return insertAccount(manager, details, input.password, actorId);
+  return insertAccount(manager, details, input.password, actorId, requireAudit);
 }
 
 export function createFirstAdmin(manager, input) {

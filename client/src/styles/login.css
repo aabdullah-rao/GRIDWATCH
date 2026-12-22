@@ -158,3 +158,10 @@
   .login-form h1 { font-size: 2rem; }
   .login-form label:first-of-type { margin-top: 1.75rem; }
 }
+
+.registration-links { display:flex; flex-wrap:wrap; justify-content:space-between; gap:.8rem; margin-top:1.25rem; }
+.registration-links button { color:var(--brand-text); background:transparent; border:0; padding:.35rem 0; font-weight:600; cursor:pointer; }
+.registration-links button:hover { text-decoration:underline; }
+.employee-registration .login-field input { padding-inline:1rem; }
+.employee-registration label { margin-top:.85rem; }
+.employee-registration h1 { font-size:2rem; }

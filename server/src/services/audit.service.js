@@ -18,6 +18,7 @@ export async function writeAudit(manager, event) {
     'reports.inspections.export', 'reports.orders.export', 'reports.maintenance.export',
     'crews.create', 'crews.update', 'crews.deactivate', 'crews.add_member', 'crews.end_member',
     'crews.assign_leader', 'crews.create_profile',
+    'registration.approve', 'registration.reject', 'registration.revoke', 'registration.complete',
     'assets.create', 'assets.update', 'assets.archive']);
   if (!actions.has(event?.action)) {
     throw new TypeError('Invalid transactional audit event.');
@@ -32,6 +33,7 @@ export async function writeAudit(manager, event) {
     : event.action.startsWith('reports.') ? event.actorId
     : event.action === 'crews.create_profile' ? event.userId
     : event.action.startsWith('crews.') ? event.crewId
+    : event.action.startsWith('registration.') ? event.requestId
     : event.action.startsWith('assets.') ? event.assetId : event.userId;
   if (!manager?.queryRunner?.isTransactionActive || !isValidId(event?.actorId) || !isValidId(target)) {
     throw new TypeError('Invalid transactional audit event.');
