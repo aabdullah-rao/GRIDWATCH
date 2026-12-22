@@ -37,6 +37,8 @@ export function assetAreas(user) {
 }
 
 export async function outageIds(m,user) {
+  // Administrator directory access does not grant operational analytics.
+  if (user.role.role_name === 'Administrator') return null;
   const access = await allowed(() => directoryAccess(user,reportedOutages));
   return access && access.resolveOutageIds(m,access.authorizeList(user).scope);
 }

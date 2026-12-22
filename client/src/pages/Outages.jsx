@@ -20,7 +20,7 @@ export default function Outages() {
   const technician = user.role.role_name === 'Field Technician' && user.permissions.includes('assignments.read');
   const supervisor = user.role.role_name === 'Supervisor' && user.permissions.includes('assignments.read') &&
     ['approve_restoration', 'reject_restoration', 'close'].some(key => user.permissions.includes('outages.' + key));
-  const directory = owner || ((technician || supervisor || user.role.role_name === 'Dispatcher') && user.permissions.includes('outages.read'));
+  const directory = owner || ((user.role.role_name === 'Administrator' || technician || supervisor || user.role.role_name === 'Dispatcher') && user.permissions.includes('outages.read'));
   const [notice, setNotice] = useState('');
   const [response, setResponse] = useState(null);
   const current = response?.query === query ? response : null;
@@ -34,7 +34,8 @@ export default function Outages() {
         const { data } = await api.get('/outages', { params: query, signal });
         if (!signal.aborted) setResponse({ query, result: data });
       } catch (failure) {
-        if (!signal.aborted) setResponse({ query, error: true, denied: failure.response?.status === 403 });
+        if (!signal.aborted) setResponse({ query, error: true, denied: failure.response?.status === 403,
+          missingScope: failure.response?.data?.code === 'OUTAGE_SCOPE_REQUIRED' });
       }
     }, query.search ? 250 : 0);
     return () => { clearTimeout(timer); controller.abort(); };
@@ -46,6 +47,7 @@ export default function Outages() {
     setQuery({ ...initialQuery, limit: query.limit });
   }
 
+  if (current?.missingScope) return <p role="alert">No outages are assigned to your account. Ask the system administrator to configure your approved outage IDs in OUTAGE_SCOPES.</p>;
   if (!directory || current?.denied) return <p role="alert">This directory is limited to authorized reports.</p>;
 
   return (

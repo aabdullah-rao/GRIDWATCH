@@ -7,7 +7,7 @@ import { isAbsolute } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { accessCookie } from '../../src/utils/auth-cookie.js';
 
-export async function exerciseBrowser(api, env, agent, dispatcher, area) {
+export async function exerciseBrowser(api, env, agent, dispatcher, area, admin) {
   const module = process.env.PLAYWRIGHT_MODULE;
   const { chromium } = await import(isAbsolute(module) ? pathToFileURL(module).href : module);
   const socket = createServer().listen(0, '127.0.0.1');
@@ -29,7 +29,7 @@ export async function exerciseBrowser(api, env, agent, dispatcher, area) {
     browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE || undefined });
     outageScopes.set(agent.user_id, { outages: [], areas: [area] });
     let report;
-    for (const actor of [dispatcher, agent, dispatcher]) {
+    for (const actor of [dispatcher, agent, dispatcher, admin]) {
       const context = await browser.newContext({ viewport: actor === dispatcher
         ? { width: 390, height: 844 } : { width: 1440, height: 900 } });
       try {
@@ -39,6 +39,25 @@ export async function exerciseBrowser(api, env, agent, dispatcher, area) {
         page.setDefaultTimeout(10000);
         const button = name => page.getByRole('button', { name, exact: true });
         await page.goto(origin + '/outages');
+        if (actor === admin) {
+          await page.getByText(/OUTAGE_SCOPES/).waitFor();
+          outageScopes.set(admin.user_id,{outages:[report],areas:[]});
+          const requests = [];
+          page.on('request',req=>{
+            const path = new URL(req.url()).pathname;
+            if (path.startsWith('/api/outages') && req.method()!=='OPTIONS') requests.push(req.method()+' '+path);
+          });
+          await page.reload();
+          await page.getByRole('button',{name:/^View Outage /}).click();
+          const dialog = page.getByRole('dialog');
+          await dialog.getByRole('heading',{name:'Status history'}).waitFor();
+          await dialog.locator('.outage-history li').filter({hasText:'Classified'}).waitFor();
+          assert.equal(await button('Register Outage').count(),0);
+          assert.equal(await dialog.locator('form,select,input,textarea').count(),0);
+          assert.deepEqual([...new Set(requests)].sort(),['GET /api/outages','GET /api/outages/'+report,
+            'GET /api/outages/'+report+'/status-history']);
+          continue;
+        }
         if (actor === dispatcher && report) {
           const open = async () => {
             await page.getByRole('button', { name: /^View Outage / }).click();
@@ -94,6 +113,7 @@ export async function exerciseBrowser(api, env, agent, dispatcher, area) {
       } finally { await context.close(); }
     }
   } finally {
+    outageScopes.delete(admin.user_id);
     outageScopes.delete(agent.user_id);
     outageScopes.delete(dispatcher.user_id);
     await browser?.close();
