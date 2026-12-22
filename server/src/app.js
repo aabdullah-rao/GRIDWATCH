@@ -1,3 +1,4 @@
+import inspections from './routes/inspection.routes.js';
 import workOrders from './routes/work-order.routes.js';
 import express from 'express';
 import cors from 'cors';
@@ -40,6 +41,7 @@ app.use('/api/users', userRoutes);
 app.use('/api/service-areas', serviceAreaRoutes);
 app.use('/api/crews', crewRoutes);
 app.use('/api/work-orders', workOrders);
+app.use('/api/inspections', inspections);
 app.use('/api', infrastructureLookups);
 app.use('/api/assets', assetRoutes);
 app.use('/api/outages', createOutageRouter({

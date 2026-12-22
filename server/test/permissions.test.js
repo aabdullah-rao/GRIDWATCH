@@ -14,19 +14,19 @@ const expected = {
   Dispatcher: [...operations, 'crews.read', 'outages.read', 'outages.classify',
     'outages.update_priority_severity', 'outages.associate_affected_resources',
     'outages.cancel', 'outages.assign_crew', 'assignments.withdraw'],
-  'Field Technician': [...operations, 'work_orders.read', 'work_orders.progress', 'work_orders.complete', 'outages.read', 'outages.diagnose', 'outages.repair',
+  'Field Technician': [...operations, 'inspections.read', 'inspections.perform', 'work_orders.read', 'work_orders.progress', 'work_orders.complete', 'outages.read', 'outages.diagnose', 'outages.repair',
     'outages.submit_restoration', 'assignments.accept', 'assignments.reject'],
-  Supervisor: [...operations, 'work_orders.read', 'crews.read', 'outages.read', 'outages.cancel',
+  Supervisor: [...operations, 'inspections.read', 'work_orders.read', 'crews.read', 'outages.read', 'outages.cancel',
     'outages.approve_restoration', 'outages.reject_restoration', 'outages.close'],
-  'Maintenance Planner': [...planning, 'work_orders.read', 'work_orders.create', 'work_orders.update'],
+  'Maintenance Planner': [...planning, 'inspections.read', 'inspections.schedule', 'work_orders.read', 'work_orders.create', 'work_orders.update'],
   Administrator: [...planning, 'outages.read', 'service_areas.create', 'service_areas.update',
     'service_areas.archive', 'users.read', 'users.create', 'users.update', 'users.assign_role'],
 };
 
 test('catalog has unique valid keys and only the six proposed role grants', () => {
   const actual = {};
-  assert.equal(new Set(permissions.map(row => row.permission_key)).size, 39);
-  assert.equal(permissions.length, 39);
+  assert.equal(new Set(permissions.map(row => row.permission_key)).size, 42);
+  assert.equal(permissions.length, 42);
   for (const row of permissions) {
     assert.match(row.permission_key, /^[a-z_]+\.[a-z_]+$/);
     assert.ok(isPermission(row.permission_key));
@@ -38,8 +38,8 @@ test('catalog has unique valid keys and only the six proposed role grants', () =
   for (const list of Object.values(actual)) list.sort();
   for (const list of Object.values(expected)) list.sort();
   assert.deepEqual(actual, expected);
-  assert.deepEqual(Object.keys(expected).map(name => actual[name].length), [6, 12, 13, 11, 13, 18]);
-  assert.equal(Object.values(actual).flat().length, 73);
+  assert.deepEqual(Object.keys(expected).map(name => actual[name].length), [6, 12, 15, 12, 15, 18]);
+  assert.equal(Object.values(actual).flat().length, 78);
 });
 
 test('action gate ignores client claims, denies unknown keys and has no Administrator bypass', () => {
@@ -60,7 +60,8 @@ test('action gate ignores client claims, denies unknown keys and has no Administ
         message: status === 401 ? 'Authentication required.' : 'Permission denied.' });
     }
   }
-  for (const action of ['work_orders.read', 'work_orders.create', 'work_orders.update',
+  for (const action of ['inspections.read', 'inspections.schedule', 'inspections.perform',
+    'work_orders.read', 'work_orders.create', 'work_orders.update',
     'work_orders.progress', 'work_orders.complete', 'outages.submit_report', 'outages.update_priority_severity',
     'outages.associate_affected_resources']) {
     check(action, undefined, 401);

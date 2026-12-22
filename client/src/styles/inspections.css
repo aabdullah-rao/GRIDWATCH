@@ -1,0 +1,8 @@
+.inspections .order-filters { grid-template-columns: 2fr 1fr auto; }
+.inspection-check { padding: 1rem; margin: .8rem 0; border: 1px solid var(--asset-line); border-radius: .75rem; }
+.inspection-check label { display: grid; gap: .4rem; margin-block: .5rem; }
+.inspection-check legend { font-weight: 650; }
+.inspection-check p { margin-block: .5rem; }
+@media (max-width: 760px) {
+  .inspections .order-filters { grid-template-columns: minmax(0,1fr); }
+}

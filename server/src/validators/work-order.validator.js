@@ -14,7 +14,7 @@ function text(value, limit) {
   return value.trim();
 }
 
-function instant(value) {
+export function instant(value) {
   if (typeof value !== 'string' || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{3})?Z$/.test(value) ||
       value.startsWith('0000') || !Number.isFinite(Date.parse(value)) ||
       new Date(value).toISOString() !== value.replace(/(T\d\d:\d\d:\d\d)Z$/, '$1.000Z')) fail();

@@ -321,8 +321,8 @@ expired sessions can still clear the browser cookie.
 
 ## Phase 4 permission integration
 
-The proposed baseline in `src/config/permissions.js` contains 39 exact keys
-and 73 role grants. Each key uses resource.action. The resource is also the
+The proposed baseline in `src/config/permissions.js` contains 42 exact keys
+and 78 role grants. Each key uses resource.action. The resource is also the
 permission module. The table lists grants only. There is no Administrator
 wildcard and no implied access to other actions on the same resource.
 
@@ -359,6 +359,9 @@ wildcard and no implied access to other actions on the same resource.
 | assignments.reject | - | - | Yes | - | - | - |
 | assignments.withdraw | - | Yes | - | - | - | - |
 | crews.read | - | Yes | - | Yes | Yes | Yes |
+| inspections.read | - | - | Yes | Yes | Yes | - |
+| inspections.schedule | - | - | - | - | Yes | - |
+| inspections.perform | - | - | Yes | - | - | - |
 | work_orders.read | - | - | Yes | Yes | Yes | - |
 | work_orders.create | - | - | - | - | Yes | - |
 | work_orders.update | - | - | - | - | Yes | - |
@@ -372,8 +375,8 @@ wildcard and no implied access to other actions on the same resource.
 
 Compared with the 31-key, 62-grant baseline, an approved upgrade adds three
 permissions and four grants. Consumer-Service Agent and Dispatcher now have
-6 and 12 grants respectively. With work orders, Field Technician, Supervisor and
-Maintenance Planner have 13, 11 and 13 grants respectively. Administrator retains 18.
+6 and 12 grants respectively. With inspections, Field Technician, Supervisor and
+Maintenance Planner have 15, 12 and 15 grants respectively. Administrator retains 18.
 
 Report submission and priority/severity updates require their own exact keys.
 Creation and classification do not imply these actions. Before associating
@@ -772,6 +775,48 @@ such as "5.2". Reload after success or 409. Paths are relative to /api/outages/:
 - POST /restorations/:submissionId/close requires outages.close and {}. Closure
   atomically completes the accepted assignment, records both histories and audits
   both actions. A submitter cannot review or close their own submission.
+
+## Asset inspections
+
+Deploy 1798156800000-AssetInspections.js and run the existing permission seeder.
+It adds three keys and five grants to the 39-key, 73-grant work-order baseline.
+The migration adds asset_inspections, inspection_items and inspection_history.
+It reuses crews, technician profiles, assets, service areas and work orders.
+No additional environment setting is required.
+
+Use the Inspections sidebar entry. Maintenance Planners and read-only Supervisors
+use their server-side WORK_ORDER_SCOPES area lists. A planner selects an active
+asset and an active technician from an active crew in the same area, specifies
+the local schedule and enters one required check per line. An explicit permit
+classification is mandatory. Permit-required inspections remain blocked until
+permit verification exists. Overlapping unfinished inspections for the same
+technician or asset are rejected. This calendar does not reserve work-order
+or outage-dispatch slots.
+
+Only the named Field Technician with a current, unambiguous crew membership
+and active profile can perform an inspection. Start within the scheduled
+window. Mark every check Pass or Fail, describe each failure and enter a
+condition score from 0 through 100 and a label. Completion updates the asset,
+records its prior condition and saves all results in the same transaction.
+Select an asset's history button to review its inspections.
+
+Requests under /api/inspections require inspections.read. Use decimal-string
+IDs, authenticated trusted JSON writes and a quoted If-Match version, such as
+"2", for existing records. Reload after conflicts.
+
+| Method and path | Contract |
+| --- | --- |
+| GET base | Scoped list with search, status, page and asset_id |
+| GET /options | Eligible assets, technicians and crews for scheduling |
+| POST base | inspections.schedule with asset_id, crew_id, technician_id, scheduled_start, scheduled_end (UTC), permit_required and checklist (1-50 distinct strings up to 250 characters each) |
+| GET /:id | Schedule, checklist, asset_revision, version, results, history and corrective links |
+| POST /:id/start | inspections.perform with {} |
+| POST /:id/complete | inspections.perform with asset_revision, decimal-string condition_score, condition_label and responses containing item_id, result and finding |
+| POST /:id/items/:itemId/work-order | Maintenance Planner with work_orders.create and normal scheduling grants. Supply the existing work-order creation body for the same asset |
+
+Each failed item supports one corrective order. The form suggests the finding
+as instructions. Review the schedule, crew and permit requirement independently.
+The order, link, both histories and audit events commit or roll back together.
 
 ## Work order management
 

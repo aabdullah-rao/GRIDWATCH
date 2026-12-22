@@ -106,9 +106,9 @@ async function resources(m, user, areas, asset, crew, previous, planning) {
   return resource.service_area_id;
 }
 
-export async function writeOrder(user, action, id, expected, data) {
+export async function writeOrder(user, action, id, expected, data, manager = db) {
   try {
-    return await db.transaction(async m => {
+    return await manager.transaction(async m => {
       const areas = await authorize(m, user, action);
       const before = id ? await get(m, user, areas, id, true) : null;
       if (before && expected !== '"' + before.version + '"') fail(409);

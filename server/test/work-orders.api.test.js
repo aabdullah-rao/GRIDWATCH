@@ -87,14 +87,19 @@ async function exercise(t, api) {
   const rev = version => ({ 'If-Match': '"' + version + '"' });
   let path;
   await t.test('area and role boundaries, trust checks, validation and idempotent seeding', async () => {
-    await db.query("DELETE FROM role_permissions WHERE permission_id IN (SELECT permission_id FROM permissions WHERE module='work_orders')");
-    await db.query("DELETE FROM permissions WHERE module='work_orders'");
-    assert.equal(await db.manager.count('Permission'), 34);
-    assert.equal(await db.manager.count('RolePermission'), 66);
-    assert.deepEqual(await seedPermissions(db.manager), { roles: 0, permissions: 5, mappings: 7 });
-    assert.deepEqual(await seedPermissions(db.manager), { roles: 0, permissions: 0, mappings: 0 });
+    await db.query("DELETE FROM role_permissions WHERE permission_id IN (SELECT permission_id FROM permissions WHERE module='inspections')");
+    await db.query("DELETE FROM permissions WHERE module='inspections'");
     assert.equal(await db.manager.count('Permission'), 39);
     assert.equal(await db.manager.count('RolePermission'), 73);
+    assert.deepEqual(await seedPermissions(db.manager), { roles: 0, permissions: 3, mappings: 5 });
+    await db.query("DELETE FROM role_permissions WHERE permission_id IN (SELECT permission_id FROM permissions WHERE module='work_orders')");
+    await db.query("DELETE FROM permissions WHERE module='work_orders'");
+    assert.equal(await db.manager.count('Permission'), 37);
+    assert.equal(await db.manager.count('RolePermission'), 71);
+    assert.deepEqual(await seedPermissions(db.manager), { roles: 0, permissions: 5, mappings: 7 });
+    assert.deepEqual(await seedPermissions(db.manager), { roles: 0, permissions: 0, mappings: 0 });
+    assert.equal(await db.manager.count('Permission'), 42);
+    assert.equal(await db.manager.count('RolePermission'), 78);
     assert.equal((await call('GET', '', undefined, null)).status, 401);
     for (const person of [supervisor, admin, tech]) assert.equal((await create({}, person)).status, 403);
     assert.equal((await call('POST', '', input, planner, { Origin: 'https://invalid.test' })).status, 403);
