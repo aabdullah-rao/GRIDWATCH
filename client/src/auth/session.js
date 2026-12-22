@@ -37,6 +37,7 @@ function loginError(error) {
 }
 
 export const routePermissions = Object.freeze({
+  '/shift-handover': 'shifts.read',
   '/administration': 'users.read',
   '/assets': 'assets.read',
   '/field-crews': 'crews.read',

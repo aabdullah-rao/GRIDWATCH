@@ -1209,3 +1209,34 @@ report reads use operational analytics scope, optionally filtered by from/to
 (Pakistan reported dates) or comma-separated report references for the current
 20-row page. The dashboard shows up to 40 milestones with open deadlines first.
 Countdown displays synchronize with server time every 30 seconds.
+
+### Shift Handover
+
+Apply the ShiftHandover migration, run npm run seed:permissions and refresh sessions.
+The Shift Handover page displays local time. The API uses UTC ISO timestamps and
+decimal-string IDs. All POST operations use the existing trusted JSON headers.
+
+- Administrators with shifts.manage, shifts.read and users.read schedule active
+  Dispatchers, Field Technicians, Supervisors and Maintenance Planners. One shift
+  represents one employee. Adjacent windows are allowed. An unused future shift
+  can be cancelled and replaced. Scheduling provides no access to notes or items.
+- During an active shift, the outgoing employee selects a different employee of
+  the same role whose shift begins exactly when theirs ends. Save a draft with
+  1-100 shared pending items and optional notes up to 2000 characters. Share only
+  information appropriate for that recipient. Drafts are private to their author.
+- Submission freezes the notes and refreshes the item snapshots. The recipient
+  can review immediately and acknowledge once from shift start onward. Refresh
+  the page when crossing a shift boundary. Both participants must retain their
+  grants and visibility for every item to read details and acknowledge.
+- Outages and assignments use OUTAGE_SCOPES and existing assignment and crew
+  visibility. Orders use WORK_ORDER_SCOPES or active crew membership. Permit
+  restrictions and SLA deadlines are informational snapshots. Recheck live work
+  before acting. Receipt changes no assignment, workflow, permit or deadline.
+
+Under /api/shift-handover, GET / lists the schedule and participant history,
+GET /choices takes outgoing_shift_id and incoming_shift_id, and GET /:id returns
+authorized snapshots and current values. POST /schedule takes user_id, starts_at,
+ends_at. POST /schedule/:id/cancel takes {}. POST /draft takes the shift IDs,
+notes, items (outage_id:ID, crew_assignment_id:ID or work_order_id:ID) and version
+(0 for new drafts). POST /:id/submit and /:id/acknowledge take the current version.
+Audit events and recipient notifications commit with their corresponding writes.

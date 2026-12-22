@@ -1,3 +1,4 @@
+import ShiftHandover from '../pages/ShiftHandover.jsx';
 import Reports from '../pages/Reports.jsx';
 import Notifications from '../pages/Notifications.jsx';
 import Maintenance from '../pages/Maintenance.jsx';
@@ -27,6 +28,7 @@ export default function AppRouter() {
               <RequirePermission permission={routePermissions['/administration']}><Administration /></RequirePermission>
             } />
             <Route path="reports" element={<Reports />} />
+            <Route path="shift-handover" element={<RequirePermission permission={routePermissions['/shift-handover']}><ShiftHandover /></RequirePermission>} />
             <Route path="notifications" element={<Notifications />} />
             <Route path="dashboard" element={<Dashboard />} />
             <Route path="field-crews" element={

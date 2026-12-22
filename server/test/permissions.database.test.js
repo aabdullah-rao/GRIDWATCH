@@ -66,6 +66,7 @@ test('PostgreSQL permission seeding and authenticated action gates', async t => 
 
     await t.test('upgrade 31 permissions and 62 grants without rewriting existing rows', async () => {
       const additions = [
+        'shifts.read', 'shifts.manage', 'handovers.submit', 'handovers.acknowledge',
         'sla.configure',
         'inventory.read', 'inventory.register', 'inventory.replenish', 'inventory.consume',
         'safety_permits.request', 'safety_permits.review',
@@ -94,8 +95,8 @@ test('PostgreSQL permission seeding and authenticated action gates', async t => 
         const original = previous.filter(row => expected.includes(row.role_name + ':' + row.permission_key));
         assert.equal(new Set(original.map(row => row.permission_key)).size, 31);
         assert.equal(original.length, 62);
-        assert.equal(permissions.length, 55);
-        assert.equal(expected.length, 92);
+        assert.equal(permissions.length, 59);
+        assert.equal(expected.length, 106);
         assert.deepEqual(await seedPermissions(tx), {
           roles: 0, permissions: additions.length, mappings: expected.length - original.length,
         });
@@ -106,21 +107,24 @@ test('PostgreSQL permission seeding and authenticated action gates', async t => 
           'Administrator:audit_logs.read', 'Administrator:crews.assign_leader', 'Administrator:crews.create',
           'Administrator:crews.deactivate', 'Administrator:crews.manage_members',
           'Administrator:crews.update', 'Administrator:inventory.read', 'Administrator:inventory.register',
-          'Administrator:inventory.replenish', 'Administrator:sla.configure',
+          'Administrator:inventory.replenish', 'Administrator:shifts.manage', 'Administrator:shifts.read', 'Administrator:sla.configure',
           'Consumer-Service Agent:outages.associate_affected_resources',
           'Consumer-Service Agent:outages.submit_report',
-          'Dispatcher:outages.associate_affected_resources',
+          'Dispatcher:handovers.acknowledge', 'Dispatcher:handovers.submit', 'Dispatcher:outages.associate_affected_resources',
           'Dispatcher:outages.update_priority_severity',
+          'Dispatcher:shifts.read', 'Field Technician:handovers.acknowledge', 'Field Technician:handovers.submit',
           'Field Technician:inspections.perform', 'Field Technician:inspections.read',
           'Field Technician:inventory.consume', 'Field Technician:inventory.read',
-          'Field Technician:work_orders.complete',
+          'Field Technician:shifts.read', 'Field Technician:work_orders.complete',
           'Field Technician:work_orders.progress',
           'Field Technician:work_orders.read',
+          'Maintenance Planner:handovers.acknowledge', 'Maintenance Planner:handovers.submit',
           'Maintenance Planner:inspections.read', 'Maintenance Planner:inspections.schedule',
-          'Maintenance Planner:safety_permits.request', 'Maintenance Planner:work_orders.create',
+          'Maintenance Planner:safety_permits.request', 'Maintenance Planner:shifts.read', 'Maintenance Planner:work_orders.create',
           'Maintenance Planner:work_orders.read',
           'Maintenance Planner:work_orders.update',
-          'Supervisor:inspections.read', 'Supervisor:safety_permits.review', 'Supervisor:work_orders.read',
+          'Supervisor:handovers.acknowledge', 'Supervisor:handovers.submit',
+          'Supervisor:inspections.read', 'Supervisor:safety_permits.review', 'Supervisor:shifts.read', 'Supervisor:work_orders.read',
         ]);
         assert.deepEqual(await seedPermissions(tx), { roles: 0, permissions: 0, mappings: 0 });
         assert.deepEqual(await snapshot(), upgraded);
