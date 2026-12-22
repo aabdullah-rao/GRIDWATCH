@@ -26,6 +26,7 @@ const paths = {
   'Work Orders': 'M8 5H4v17h16V5h-4M8 3h8v4H8ZM8 12h8m-8 5h6',
   Assets: 'M2 7l10-5 10 5-10 5ZM2 12l10 5 10-5M2 17l10 5 10-5',
   'Service Areas': 'M20 10q0 5-8 12Q4 15 4 10a8 8 0 1 1 16 0Zm-5 0a3 3 0 1 1-6 0 3 3 0 1 1 6 0Z',
+  Maintenance: 'M3 5h18v16H3ZM7 3v4m10-4v4M3 10h18M8 15l3 3 5-5',
   Inspections: 'M12 2 3 6v6q0 6 9 10 9-4 9-10V6ZM8 12l3 3 5-6',
   Notifications: 'M5 10a7 7 0 0 1 14 0q0 5 2 7H3q2-2 2-7ZM10 21h4',
   Reports: 'M3 14h4v7H3ZM10 9h4v12h-4ZM17 3h4v18h-4Z',

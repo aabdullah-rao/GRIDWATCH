@@ -26,7 +26,7 @@ async function authorize(m, user, action) {
 }
 
 // Match the shared active membership checks, including ambiguous overlapping periods.
-const membership = `c.is_active AND 1=(SELECT count(*) FROM crew_memberships cm
+export const membership = `c.is_active AND 1=(SELECT count(*) FROM crew_memberships cm
   JOIN technician_profiles p USING(technician_id)
   WHERE cm.crew_id=c.crew_id AND cm.technician_id=$1 AND p.employment_status='active'
   AND (statement_timestamp() AT TIME ZONE 'Asia/Karachi')::date
