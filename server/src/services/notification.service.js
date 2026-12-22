@@ -6,6 +6,8 @@ import { crewMembership } from './crew-membership.sql.js';
 
 const technician = 'Field Technician';
 const templates = new Map([
+  ['handover_submitted', ['Shift handover', 'An incoming handover is ready for review.']],
+  ['handover_acknowledged', ['Handover acknowledged', 'The incoming employee confirmed receipt.']],
   ['sla_response', ['Response SLA breached', 'A scoped outage exceeded its response target.']],
   ['sla_restoration', ['Restoration SLA breached', 'A scoped outage exceeded its restoration target.']],
   ['assignment_withdrawn', ['Assignment withdrawn', 'Your crew assignment was withdrawn.']],
@@ -104,4 +106,8 @@ export async function notifyBreach(m, id, milestone) {
       await deliver(m, uid, 'sla_' + milestone, id, 'outage', id);
     }
   }
+}
+
+export function notifyHandover(m, uid, id, acknowledged) {
+  return deliver(m, uid, acknowledged ? 'handover_acknowledged' : 'handover_submitted', id, 'handover', id);
 }

@@ -28,6 +28,7 @@ const paths = {
   'Service Areas': 'M20 10q0 5-8 12Q4 15 4 10a8 8 0 1 1 16 0Zm-5 0a3 3 0 1 1-6 0 3 3 0 1 1 6 0Z',
   Maintenance: 'M3 5h18v16H3ZM7 3v4m10-4v4M3 10h18M8 15l3 3 5-5',
   Inspections: 'M12 2 3 6v6q0 6 9 10 9-4 9-10V6ZM8 12l3 3 5-6',
+  'Shift Handover': 'M3 7h17l-4-4m4 4-4 4M21 17H4l4-4m-4 4 4 4',
   Notifications: 'M5 10a7 7 0 0 1 14 0q0 5 2 7H3q2-2 2-7ZM10 21h4',
   Reports: 'M3 14h4v7H3ZM10 9h4v12h-4ZM17 3h4v18h-4Z',
   Administration: 'M10 2h4l.7 3 2 .9 2.7-1.1 2 3.4-2.3 2v3.6l2.3 2-2 3.4-2.7-1.1-2 .9-.7 3h-4l-.7-3-2-.9-2.7 1.1-2-3.4 2.3-2v-3.6l-2.3-2 2-3.4 2.7 1.1 2-.9ZM15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z',

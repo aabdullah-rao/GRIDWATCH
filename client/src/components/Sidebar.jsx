@@ -15,6 +15,7 @@ const navigationGroups = [
     items: [
       { label: 'Outages', to: '/outages' },
       { label: 'Field Crews', to: '/field-crews' },
+      { label: 'Shift Handover', to: '/shift-handover' },
       { label: 'Work Orders', to: '/work-orders' },
     ],
   },

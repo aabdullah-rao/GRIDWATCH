@@ -6,6 +6,7 @@ import Icon from '../components/Icon.jsx';
 import '../styles/assets.css';
 
 const resources = {
+  handover:['shift-handover','shifts.read'],
   outage:['outages','outages.read'],
   inspection:['inspections','inspections.read'],
   work_order:['work-orders','work_orders.read'],
@@ -53,7 +54,7 @@ export default function Notifications() {
   return <section className="assets theme-surface inbox">
     <div className="asset-heading">
       <div className="asset-title"><Icon name="Notifications" /><div>
-        <h2>Notifications</h2><p>Assignments, crew responses and restoration reviews</p>
+        <h2>Notifications</h2><p>Assignments, handovers, crew responses and operational alerts</p>
       </div></div>
       <button className="primary-action" disabled={busy} onClick={() => act()}>Mark all as read</button>
     </div>

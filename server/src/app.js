@@ -1,3 +1,4 @@
+import shiftRoutes from './routes/shift.routes.js';
 import slaRoutes from './routes/sla.routes.js';
 import inventoryRoutes from './routes/inventory.routes.js';
 import auditRoutes from './routes/audit.routes.js';
@@ -49,6 +50,7 @@ app.use('/api/registration', registration);
 app.use('/api/reports', reports);
 app.use('/api/dashboard', dashboard);
 app.use('/api/notifications', notifications);
+app.use('/api/shift-handover', shiftRoutes);
 app.use('/api/sla', slaRoutes);
 app.use('/api/inventory', inventoryRoutes);
 app.use('/api/audit-logs', auditRoutes);

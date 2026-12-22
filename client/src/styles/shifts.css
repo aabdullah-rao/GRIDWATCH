@@ -1,0 +1,12 @@
+.shifts fieldset { min-width: 0; padding: 0; margin: 0; border: 0; display: grid; gap: 1rem; }
+.shifts .asset-panel { display: grid; gap: .75rem; padding: 1.2rem; overflow-wrap: anywhere; }
+.shifts :is(p, h3, h4) { margin: 0; }
+.shifts small { display: block; margin-top: .3rem; }
+.shifts .shift-schedule, .shifts .shift-row { display: flex; flex-wrap: wrap; align-items: end; gap: .8rem; }
+.shifts .shift-row { justify-content: space-between; border-top: 1px solid #94a3b855; padding-top: .8rem; }
+.shifts label { display: grid; gap: .5rem; max-width: 100%; }
+.shifts .shift-choice { display: flex; align-items: center; padding: .6rem; border: 1px solid #94a3b855; border-radius: .6rem; }
+.shifts :is(button, select, input, textarea) { min-width: 0; padding: .6rem; border: 1px solid #94a3b880; border-radius: .55rem; font: inherit; }
+.shifts button { justify-self: start; cursor: pointer; }
+.shifts button:disabled { opacity: .55; cursor: wait; }
+.shifts .shift-notes { white-space: pre-wrap; }
