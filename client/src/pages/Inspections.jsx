@@ -1,3 +1,4 @@
+import { useNotificationTarget } from './useNotificationTarget.js';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { useAuth } from '../auth/AuthContext.js';
@@ -17,7 +18,8 @@ export default function Inspections() {
   const can = key => user.permissions.includes(key);
   const [query, setQuery] = useState(initial);
   const [result, setResult] = useState(null);
-  const [dialog, setDialog] = useState(null);
+  const target = useNotificationTarget();
+  const [dialog, setDialog] = useState(() => target ? { trigger: document.body, id: target } : null);
   const [notice, setNotice] = useState('');
   const current = result?.query === query ? result : null;
 

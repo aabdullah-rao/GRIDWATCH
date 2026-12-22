@@ -1,3 +1,4 @@
+import Notifications from '../pages/Notifications.jsx';
 import Maintenance from '../pages/Maintenance.jsx';
 import Inspections from '../pages/Inspections.jsx';
 import WorkOrders from '../pages/WorkOrders.jsx';
@@ -24,6 +25,7 @@ export default function AppRouter() {
             <Route path="administration" element={
               <RequirePermission permission={routePermissions['/administration']}><Administration /></RequirePermission>
             } />
+            <Route path="notifications" element={<Notifications />} />
             <Route path="dashboard" element={<Dashboard />} />
             <Route path="field-crews" element={
               <RequirePermission permission={routePermissions['/field-crews']}><FieldCrews /></RequirePermission>

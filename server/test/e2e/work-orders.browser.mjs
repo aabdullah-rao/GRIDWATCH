@@ -76,6 +76,15 @@ export async function exerciseBrowser(api, env, planner, tech, supervisor) {
           await page.getByLabel('Completion notes').fill('Meter checked');
           await button('Complete work').click();
           await page.getByText('Work order completed.', { exact: true }).waitFor();
+          await page.getByRole('link',{ name:/Notifications, [1-9]/ }).click();
+          await button('unread').click();
+          await button('Open record').first().click();
+          await dialog.getByText('Meter checked',{exact:true}).waitFor();
+          await page.goto(origin + '/notifications');
+          await button('Mark all as read').click();
+          await page.getByRole('link',{name:'Notifications, 0 unread'}).waitFor();
+          await button('read').click();
+          await page.getByText('Work order assigned').first().waitFor();
         } else {
           await page.getByRole('searchbox').fill('Browser inspection');
           await open();

@@ -1,3 +1,5 @@
+import { crewMembership } from './crew-membership.sql.js';
+import { notifyOrder } from './notification.service.js';
 import db from '../config/data-source.js';
 import { workAreas } from '../config/work-order-scopes.js';
 import { hasRoleGrant } from './transaction-permission.service.js';
@@ -25,12 +27,7 @@ async function authorize(m, user, action) {
   return areas;
 }
 
-// Match the shared active membership checks, including ambiguous overlapping periods.
-export const membership = `c.is_active AND 1=(SELECT count(*) FROM crew_memberships cm
-  JOIN technician_profiles p USING(technician_id)
-  WHERE cm.crew_id=c.crew_id AND cm.technician_id=$1 AND p.employment_status='active'
-  AND (statement_timestamp() AT TIME ZONE 'Asia/Karachi')::date
-      BETWEEN cm.valid_from AND coalesce(cm.valid_to,'infinity'::date))`;
+export const membership = crewMembership('$1');
 
 const columns = `w.work_order_id,w.title,w.instructions,w.priority,w.asset_id,w.crew_id,w.service_area_id,
   w.scheduled_start,w.scheduled_end,w.permit_required,w.status,w.progress,w.version,w.started_at,w.completed_at,
@@ -146,6 +143,7 @@ export async function writeOrder(user, action, id, expected, data, manager = db)
       await m.query(`INSERT INTO work_order_history(work_order_id,version,actor_id,action,note,snapshot)
         VALUES ($1,$2,$3,$4,$5,$6)`, [order.work_order_id, order.version, user.user_id, action, data.note ?? null, order]);
       await writeAudit(m, { actorId: user.user_id, action: 'work_orders.' + action, workOrderId: order.work_order_id });
+      if (planning && before?.crew_id !== order.crew_id) await notifyOrder(m,order);
       return order;
     });
   } catch (error) {

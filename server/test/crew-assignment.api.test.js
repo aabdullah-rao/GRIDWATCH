@@ -170,6 +170,12 @@ async function exercise(t, api) {
     assert.equal(await db.manager.countBy('OutageStatusHistory', { outage_id: id }), 6);
     assert.equal((await db.query("SELECT action FROM audit_logs WHERE action LIKE 'assignments.%'")).length, 6);
   });
+  await t.test('notification delivery to scoped recipients', async () => {
+    const rows0 = await db.query('SELECT DISTINCT event_type FROM notifications WHERE recipient_user_id=$1',[dispatcher.user_id]);
+    for (const type of ["assignment_accepted","assignment_rejected"]) assert.ok(rows0.some(row => row.event_type === type),type);
+    const rows1 = await db.query('SELECT DISTINCT event_type FROM notifications WHERE recipient_user_id=$1',[first.leader.user_id]);
+    for (const type of ["assignment_received"]) assert.ok(rows1.some(row => row.event_type === type),type);
+  });
   if (process.env.PLAYWRIGHT_MODULE) {
     const { exerciseBrowser } = await import('./e2e/crew-assignment.browser.mjs');
     const report = await db.manager.findOneByOrFail('Outage', { outage_id: browserId });

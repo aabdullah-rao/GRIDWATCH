@@ -924,3 +924,27 @@ events commit together. Permit-required work remains blocked from execution.
 
 Run node --test test/maintenance.api.test.js from server with the isolated
 PostgreSQL prerequisites. Set PLAYWRIGHT_MODULE for the browser scenario.
+
+## In-app notifications
+
+Deploy migration 1798329600000 before enabling operational writes. No external
+delivery or backfill runs. Delivery uses the business transaction and a unique
+recipient, event type and source key. A storage failure rolls back the operation.
+
+- Dispatch, reassignment and withdrawal notify scoped active crew members.
+  Acceptance and rejection notify the assigning Dispatcher within current scope.
+- Submission notifies scoped Supervisors with a review grant. Decisions notify
+  the original submitter while still assigned and scoped.
+- Work-order creation and crew changes notify current members of the new crew.
+  Each assignment version has its own key. Inspection scheduling notifies the
+  selected technician. All deliveries require active accounts and read grants.
+
+Authenticated GET /api/notifications accepts status=all|read|unread and page
+(default 1, 20 per page). GET /api/notifications/unread-count returns
+data.unread_count. POST /api/notifications/:id/read and POST /api/notifications/read-all
+require trusted JSON requests with an empty object. Read timestamps are stable
+on retries. The session determines the recipient on every operation.
+
+The header refreshes every minute, on focus and after read changes. Messages
+contain fixed summaries. Historical delivery never grants resource access.
+Opening a record requires current authorization through its normal detail API.
