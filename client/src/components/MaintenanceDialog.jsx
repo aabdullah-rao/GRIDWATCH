@@ -1,3 +1,4 @@
+import { maintenanceError } from '../services/maintenanceError.js';
 import { useEffect, useState } from 'react';
 import Modal from './Modal.jsx';
 import Schedule from './WorkOrderSchedule.jsx';
@@ -45,8 +46,18 @@ export default function MaintenanceDialog({ id, trigger, can, onSaved, onClose }
   useEffect(() => {
     const controller = new AbortController();
     api.get(id ? path : path + '/options', { signal:controller.signal })
-      .then(({data}) => setInfo(data.data))
-      .catch(() => { if (!controller.signal.aborted) setError('Unable to load plan information.'); });
+      .then(({data}) => {
+        if (controller.signal.aborted) return;
+        if (!id && !data.data.assets.length) {
+          setError('No eligible assets in your assigned areas. An active asset, zone and service area are required.');
+          return;
+        }
+        setInfo(data.data);
+      })
+      .catch(error => {
+        if (!controller.signal.aborted) setError(maintenanceError(error,
+          id ? 'Unable to load the plan. Reopen it to retry.' : 'Unable to load eligible assets. Reopen the form to retry.'));
+      });
     return () => controller.abort();
   },[id,path]);
 
@@ -69,9 +80,9 @@ export default function MaintenanceDialog({ id, trigger, can, onSaved, onClose }
         headers:id ? { 'If-Match':'"' + info.version + '"' } : {} });
       onSaved(data.message);
     } catch (e) {
-      const messages = { 400:'Check the form values.', 403:'Access denied.', 404:'Plan or asset unavailable.',
+      const messages = { 400:'Check the form values.',
         409:'Check for stale data, a previously generated date or a schedule conflict. Reopen the plan to refresh.' };
-      setError(messages[e.response?.status] ?? 'Unable to confirm changes. Refresh before retrying.');
+      setError(maintenanceError(e, messages[e.response?.status] ?? 'Unable to confirm changes. Refresh before retrying.'));
     } finally { setPending(false); }
   }
 

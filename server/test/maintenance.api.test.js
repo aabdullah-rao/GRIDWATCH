@@ -87,6 +87,28 @@ async function exercise(t, api) {
   const schedule = { due_date:input.next_due, crew_id:crews[0].crew_id, scheduled_start:time(-1), scheduled_end:time(1) };
   const path = '/' + (await call('POST','',input,planner)).data.plan_id;
   const generate = (actor=planner,n=3) => call('POST',path+'/generate',schedule,actor,rev(n));
+  await t.test('Administrator options distinguish absent scope, no assets and permission denial', async () => {
+    for (const areas of [undefined, []]) {
+      if (areas) workAreas.set(admin.user_id,areas);
+      for (const [method,url,body] of [['GET',''],['GET','/options'],['GET',path],['POST','',input],['PATCH',path,edit]]) {
+        const denied = await call(method,url,body,admin,rev(1));
+        assert.equal(denied.status,403);
+        assert.equal(denied.code,'MAINTENANCE_SCOPE_REQUIRED');
+      }
+    }
+    const forbidden = await call('GET','/options',undefined,supervisor);
+    assert.equal(forbidden.status,403);
+    assert.equal(forbidden.code,undefined);
+    workAreas.set(admin.user_id,['99999']);
+    assert.deepEqual((await call('GET','/options',undefined,admin)).data.assets,[]);
+    assert.equal((await call('POST','',input,admin)).status,404);
+    assert.equal((await call('PATCH',path,edit,admin,rev(1))).status,404);
+    workAreas.set(admin.user_id,workAreas.get(planner.user_id));
+    assert.deepEqual((await call('GET','/options',undefined,admin)).data.assets,assets);
+    const south = await db.manager.findOneByOrFail('Asset',{asset_tag:'D-ISB-03'});
+    assert.ok(!assets.some(a=>a.asset_id===south.asset_id));
+    assert.equal((await call('POST','',{...input,asset_id:south.asset_id},admin)).status,404);
+  });
   await t.test('role, scope, trust, input and visibility', async () => {
     assert.equal((await call('GET','',undefined,null)).status,401);
     assert.equal((await call('GET','')).status,403);
@@ -135,7 +157,7 @@ async function exercise(t, api) {
   });
   if (process.env.PLAYWRIGHT_MODULE) {
     const { exerciseBrowser } = await import('./e2e/maintenance.browser.mjs');
-    await t.test('browser plan creation, order scheduling and technician history', () => exerciseBrowser(api,env,planner,tech));
+    await t.test('browser plan creation, order scheduling and technician history', () => exerciseBrowser(api,env,planner,tech,admin));
   }
   workAreas.clear();
 }

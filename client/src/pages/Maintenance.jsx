@@ -1,3 +1,4 @@
+import { maintenanceError } from '../services/maintenanceError.js';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { useAuth } from '../auth/AuthContext.js';
@@ -29,8 +30,7 @@ export default function Maintenance() {
         const { data } = await api.get('/maintenance-plans', { params: query, signal });
         if (!signal.aborted) setResult({ query, ...data });
       } catch (e) {
-        if (!signal.aborted) setResult({ query, error: e.response?.status === 403
-          ? 'No maintenance areas assigned.' : 'Could not retrieve plans.' });
+        if (!signal.aborted) setResult({ query, error: maintenanceError(e, 'Could not retrieve plans.') });
       }
     }, query.search ? 200 : 0);
     return () => { controller.abort(); clearTimeout(timer); };
@@ -54,7 +54,7 @@ export default function Maintenance() {
         <h2 id="maintenance-plans-title">Preventive Maintenance</h2>
         <p>Plan recurring work and track due dates in Pakistan time.</p>
       </div></div>
-      {can('maintenance_plans.create') && <button className="primary-action" onClick={event => open(event)}>
+      {can('maintenance_plans.create') && <button className="primary-action" disabled={!current || !!current.error} onClick={event => open(event)}>
         <Icon name="plus" />New plan
       </button>}
     </div>
