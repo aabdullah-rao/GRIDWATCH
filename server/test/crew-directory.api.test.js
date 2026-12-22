@@ -22,6 +22,8 @@ test('crew directory requires grants and returns filtered, safe current roster d
     await db.initialize();
     let server;
     try {
+      const [connection] = await db.query('SELECT current_database() AS db, inet_server_port() AS port');
+      assert.deepEqual(connection,{db:'gridwatch_migration_test',port:options.port});
       await db.runMigrations();
       await seedPermissions(db.manager);
       const getRole = async role_name => await db.manager.findOneBy('Role', { role_name }) ??
@@ -118,6 +120,8 @@ test('crew directory requires grants and returns filtered, safe current roster d
         assert.equal((await get('/01')).status, 400);
         assert.equal((await get('/9223372036854775807')).status, 404);
       });
+      const {checkAdministration} = await import('./helpers/crew-admin.js');
+      await checkAdministration(t,url,{account,getRole,area,dispatcher,activeCrew,technician,archived});
     } finally {
       if (server) await new Promise(resolve => server.close(resolve));
       await db.destroy();

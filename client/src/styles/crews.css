@@ -166,3 +166,13 @@ body:has(.crew-dialog[open]) { overflow: hidden; }
   .crew-panel nav span { width: 100%; }
   .crew-panel nav button { flex: 1; padding-inline: .3rem; }
 }
+
+.crew-admin fieldset { min-width: 0; border: none; padding: 0; }
+.crew-admin form { display: grid; gap: .85rem; border-top: 1px solid var(--border); padding-block: 1rem; }
+.crew-admin label { display: grid; gap: .35rem; min-width: 0; }
+.crew-admin :is(select,input:not([type="checkbox"])) { width: 100%; min-width: 0; padding: .65rem; }
+.crew-admin label:has([type="checkbox"]) { display: flex; align-items: center; }
+.crew-admin .crew-tools { display: flex; flex-wrap: wrap; gap: .5rem; margin: .8rem 0; }
+.crew-admin button[aria-pressed="true"] { border-color: var(--brand-text); color: var(--brand-text); }
+.crew-panel .crew-heading { flex-wrap: wrap; }
+.crew-panel .crew-heading button { margin-left: auto; }

@@ -1,3 +1,5 @@
+import CrewAdmin from '../components/crews/CrewAdmin.jsx';
+import { useAuth } from '../auth/AuthContext.js';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import Icon from '../components/Icon.jsx';
@@ -49,7 +51,12 @@ function CrewFilters({ query, areas, areaError, onChange }) {
 }
 
 export default function FieldCrews() {
-  const [query, setQuery] = useState(initialQuery);
+  const {user} = useAuth();
+  const can = key=>user.role.role_name==='Administrator' && user.permissions.includes('crews.'+key);
+  const manage = ['update','deactivate','manage_members','assign_leader'].some(can);
+  const [admin,setAdmin] = useState(null);
+  const [notice,setNotice] = useState('');
+  const [query, updateQuery] = useState(initialQuery);
   const [result, setResult] = useState(null);
   const [areas, setAreas] = useState([]);
   const [areaError, setAreaError] = useState(null);
@@ -76,8 +83,6 @@ export default function FieldCrews() {
     if (query.search.trim()) params.search = query.search.trim();
     if (query.status) params.status = query.status;
     if (query.home_service_area_id) params.home_service_area_id = query.home_service_area_id;
-    setLoading(true);
-    setError(null);
     api.get('/crews', { params, signal: controller.signal })
       .then(({ data }) => {
         if (controller.signal.aborted) return;
@@ -96,6 +101,13 @@ export default function FieldCrews() {
       });
     return () => controller.abort();
   }, [query]);
+
+  function setQuery(next) {
+    if (next===query) return;
+    setLoading(true);
+    setError(null);
+    updateQuery(next);
+  }
 
   async function openCrew(crew, trigger) {
     setDialog({ crew: { ...crew, members: undefined }, trigger, loading: true, error: null });
@@ -138,12 +150,19 @@ export default function FieldCrews() {
         <div className="crew-heading">
           <Icon name="Field Crews" />
           <div><h3 id="crew-directory">Crew Directory</h3><p>Registered field crews and their home service areas.</p></div>
+          {can('create') && <button onClick={e=>setAdmin({trigger:e.currentTarget})}>New crew</button>}
         </div>
+        {notice && <p role="status">{notice}</p>}
         <CrewFilters query={query} areas={areas} areaError={areaError} onChange={setQuery} />
         <CrewTable crews={result?.crews ?? null} page={query.page} total={result?.meta.total}
           totalPages={result?.meta.totalPages} loading={loading} error={error}
-          onPage={page => setQuery({ ...query, page })} onView={openCrew} />
+          onPage={page => setQuery({ ...query, page })} onView={openCrew} onManage={manage ? setAdmin : null} />
       </section>
+      {admin && <CrewAdmin {...admin} onClose={()=>setAdmin(null)} onSaved={message=>{
+        setAdmin(null);
+        setNotice(message);
+        setQuery(admin.id ? {...query} : {...initialQuery});
+      }} />}
       {dialog && <CrewDetails {...dialog} onClose={() => setDialog(null)} />}
     </section>
   );
