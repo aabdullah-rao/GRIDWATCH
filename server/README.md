@@ -150,7 +150,10 @@ array is a UI hint. Future authorization must check current database mappings.
 ### Request and response
 
 POST http://localhost:5000/api/auth/login with these headers and a JSON object
-containing string fields `email` and `password`. Use an existing active account.
+containing string fields `email` and `password`. The optional `role_name` field
+is a login-page selection and, when supplied, must exactly match the active
+account's database role. It never grants or changes permissions. Existing
+clients may omit it. Use an existing active account.
 The password must be nonblank and at most 1024 UTF-8 bytes. Whitespace is preserved.
 
 ```http
@@ -167,7 +170,7 @@ const response = await fetch('http://localhost:5000/api/auth/login', {
   method: 'POST',
   credentials: 'include',
   headers: { 'Content-Type': 'application/json', 'X-GridWatch-Request': '1' },
-  body: JSON.stringify({ email, password }),
+  body: JSON.stringify({ email, password, role_name: selectedRole }),
 });
 const result = await response.json();
 ```
@@ -177,7 +180,7 @@ raw, JSON and use private local variables for the values below. Keep the
 cookie jar enabled. Do not export credentials or cookies.
 
 ```json
-{ "email": "{{email}}", "password": "{{password}}" }
+{ "email": "{{email}}", "password": "{{password}}", "role_name": "{{role_name}}" }
 ```
 
 HTTP 200 example for a role without permission mappings

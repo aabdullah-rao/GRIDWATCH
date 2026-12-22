@@ -6,9 +6,19 @@ import ThemeToggle from '../components/ThemeToggle.jsx';
 import '../styles/login.css';
 import { useAuth } from '../auth/AuthContext.js';
 
+const roles = [
+  'Administrator',
+  'Consumer-Service Agent',
+  'Dispatcher',
+  'Field Technician',
+  'Supervisor',
+  'Maintenance Planner',
+];
+
 function LoginForm() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [roleName, setRoleName] = useState('');
   const [visible, setVisible] = useState(false);
   const [errors, setErrors] = useState({});
   const { login, busy, error, clearError } = useAuth();
@@ -23,17 +33,19 @@ function LoginForm() {
     if (!email.trim()) issues.email = 'Enter your email address.';
     else if (fields.email.validity.typeMismatch) issues.email = 'Enter a valid email address.';
     if (!password) issues.password = 'Enter your password.';
+    if (!roleName) issues.role_name = 'Select your account role.';
 
     setErrors(issues);
     const firstError = Object.keys(issues)[0];
     if (firstError) fields[firstError].focus();
-    else void login(email.trim(), password);
+    else void login(email.trim(), password, roleName);
   }
 
   function handleChange(event) {
     const { name, value } = event.target;
     if (name === 'email') setEmail(value);
-    else setPassword(value);
+    else if (name === 'password') setPassword(value);
+    else setRoleName(value);
     setErrors(current => ({ ...current, [name]: undefined }));
     clearError();
   }
@@ -65,6 +77,17 @@ function LoginForm() {
         </button>
       </div>
       {errors.password && <p id="password-error" role="alert">{errors.password}</p>}
+
+      <label htmlFor="role_name">Role</label>
+      <div className="login-field">
+        <select id="role_name" name="role_name" required disabled={pending} value={roleName}
+          onChange={handleChange} aria-invalid={!!errors.role_name}
+          aria-describedby={errors.role_name ? 'role-error' : undefined}>
+          <option value="">Select your role</option>
+          {roles.map(role => <option key={role} value={role}>{role}</option>)}
+        </select>
+      </div>
+      {errors.role_name && <p id="role-error" role="alert">{errors.role_name}</p>}
 
       <button className="primary-action" type="submit" disabled={pending}>
         {pending ? 'Signing in…' : 'Sign In'} <Icon name="arrow" />

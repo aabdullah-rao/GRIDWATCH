@@ -66,6 +66,15 @@ test('missing session, login, protected permissions and logout', async () => {
   assert.equal(session.getSnapshot().user, null);
 });
 
+test('selected role is sent for server-side login verification', async () => {
+  const { session, calls } = fixture();
+  await session.restore();
+  assert.equal(await session.login('agent@example.test', 'password', 'Dispatcher'), true);
+  assert.deepEqual(calls[1][1], {
+    email: 'agent@example.test', password: 'password', role_name: 'Dispatcher',
+  });
+});
+
 test('startup outage fails closed and a retry can restore', async () => {
   const { session, client } = fixture();
   client.get = async () => { throw denied(500); };

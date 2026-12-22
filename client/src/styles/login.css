@@ -95,6 +95,17 @@
   background: var(--surface);
 }
 
+.login-field select {
+  width: 100%;
+  min-width: 0;
+  height: 3.5rem;
+  padding: 0 1rem;
+  border-radius: .85rem;
+  border: 1px solid var(--control-border);
+  color: var(--text);
+  background: var(--surface);
+}
+
 .login-field input::placeholder { color: var(--text-secondary); opacity: 1; }
 .login-field #password { padding-right: 3.25rem; }
 /* Edge supplies a second reveal control by default. */
