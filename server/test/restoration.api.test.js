@@ -88,6 +88,13 @@ async function exercise(t, api) {
     return { report, outage_id, crew_assignment_id, diagnosis_id };
   }
   const { outage_id, crew_assignment_id, diagnosis_id } = await fixture();
+  await db.query(`WITH fixture AS (
+    INSERT INTO sla_policies(priority,severity,response_minutes,restoration_minutes,warning_minutes,published_by)
+    VALUES ('high','major',15,60,5,$1) RETURNING policy_id)
+    INSERT INTO sla_tracking(outage_id,milestone,policy_id,started_at,deadline)
+    SELECT outage_id,'restoration',policy_id,reported_at,reported_at+interval '60 minutes'
+    FROM outages CROSS JOIN fixture WHERE outage_id=$2`, [supervisor.user_id, outage_id]);
+  const tracked = async () => (await db.query('SELECT completed_at FROM sla_tracking WHERE outage_id=$1', [outage_id]))[0];
   const base = '/' + outage_id;
   const assignment = base + '/crew-assignments/' + crew_assignment_id;
   const path = base + '/restorations';
@@ -161,6 +168,7 @@ async function exercise(t, api) {
     assert.equal((await post(second + '/close', {}, 5)).status, 409);
     assert.equal((await post(second + '/approve', approval, 4)).status, 409);
     assert.equal((await post(second + '/approve', approval, 5, outsider)).status, 403);
+    assert.equal((await tracked()).completed_at, null);
     const results = await Promise.all([1,2].map(() => post(second + '/approve', approval, 5)));
     assert.deepEqual(results.map(r => r.status).sort(), [200,409]);
     await db.query('ALTER TABLE audit_logs RENAME TO unavailable_logs');
@@ -175,6 +183,7 @@ async function exercise(t, api) {
     assert.equal(final.current_status, 'Closed');
     assert.equal(final.actual_restoration_at.toISOString(), input.actual_restoration_at);
     assert.ok(final.restoration_approved_at > final.actual_restoration_at);
+    assert.deepEqual((await tracked()).completed_at, final.actual_restoration_at);
     assert.equal(final.closed_by, supervisor.user_id);
     assert.equal((await db.manager.findOneByOrFail('CrewAssignment', { crew_assignment_id })).assignment_status, 'Completed');
     assert.equal(await db.manager.count('AssignmentHistory'), 1);

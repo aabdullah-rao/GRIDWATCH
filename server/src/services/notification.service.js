@@ -6,6 +6,8 @@ import { crewMembership } from './crew-membership.sql.js';
 
 const technician = 'Field Technician';
 const templates = new Map([
+  ['sla_response', ['Response SLA breached', 'A scoped outage exceeded its response target.']],
+  ['sla_restoration', ['Restoration SLA breached', 'A scoped outage exceeded its restoration target.']],
   ['assignment_withdrawn', ['Assignment withdrawn', 'Your crew assignment was withdrawn.']],
   ['assignment_accepted', ['Assignment accepted', 'The crew accepted your dispatch.']],
   ['assignment_rejected', ['Assignment rejected', 'The crew rejected your dispatch. Review coverage.']],
@@ -93,5 +95,13 @@ export async function notifyRestoration(m,action,submission) {
     }
   } else if (await assigned(m,uid,id,row.crew_assignment_id)) {
     await deliver(m,uid,action === 'approve' ? 'restoration_approved' : 'restoration_rejected',submission,'outage',id);
+  }
+}
+
+export async function notifyBreach(m, id, milestone) {
+  for (const uid of outageScopes.keys()) {
+    if (await scoped(m, uid, id, 'Dispatcher') || await scoped(m, uid, id, 'Supervisor')) {
+      await deliver(m, uid, 'sla_' + milestone, id, 'outage', id);
+    }
   }
 }

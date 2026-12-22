@@ -1183,3 +1183,29 @@ technician identifiers as GET. Use the trusted JSON headers and session cookie.
 Reuse the same reference on retries. A duplicate, stale version or insufficient
 balance returns 409. Refresh stock and check movement history before retrying.
 Changes, transaction entries and audit events commit together.
+
+### Outage SLA tracking
+
+Apply the SlaTracking migration, run npm run seed:permissions and restart the API.
+Administration > SLA policies requires Administrator and sla.configure. Publish
+approved response, restoration and warning durations in whole minutes (1-32768,
+the existing helper limit). Warning must fit both targets. No production targets
+are supplied. GET /api/sla/policies lists current versions. Trusted POST to the
+same path takes priority, severity, response_minutes, restoration_minutes and
+warning_minutes. Publication is audited and creates a new immutable version.
+
+Classification snapshots the matching priority/severity policy. Earlier or
+unmatched classifications are not backfilled. Both clocks start at reported_at
+and run continuously in elapsed UTC minutes. First Response In Progress history
+stops response. Approval confirms actual_restoration_at for restoration.
+Equality meets the deadline. Cancellation stops open clocks. The monitor runs
+at API startup and every 30 seconds. Detection timestamps and notifications
+commit together. Only currently scoped Dispatchers and Supervisors receive
+alerts. Detection history remains visible even if subsequently approved recovery
+evidence places completion within target. No outage state changes are automated.
+
+GET /api/sla?outage_id=... uses existing detail authorization. Dashboard and
+report reads use operational analytics scope, optionally filtered by from/to
+(Pakistan reported dates) or comma-separated report references for the current
+20-row page. The dashboard shows up to 40 milestones with open deadlines first.
+Countdown displays synchronize with server time every 30 seconds.

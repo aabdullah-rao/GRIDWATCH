@@ -52,10 +52,22 @@ export async function exerciseBrowser(api, env, agent, dispatcher, area, admin) 
           const dialog = page.getByRole('dialog');
           await dialog.getByRole('heading',{name:'Status history'}).waitFor();
           await dialog.locator('.outage-history li').filter({hasText:'Classified'}).waitFor();
+          await dialog.locator('.sla li').first().waitFor();
+          assert.equal(await dialog.locator('.sla li').count(), 2);
           assert.equal(await button('Register Outage').count(),0);
           assert.equal(await dialog.locator('form,select,input,textarea').count(),0);
           assert.deepEqual([...new Set(requests)].sort(),['GET /api/outages','GET /api/outages/'+report,
             'GET /api/outages/'+report+'/status-history']);
+          await page.goto(origin + '/administration');
+          await page.getByText('SLA policies', { exact: true }).click();
+          const form = page.locator('.sla form');
+          await form.locator('[name=priority]').selectOption('high');
+          await form.locator('[name=severity]').selectOption('major');
+          await form.locator('[name=response_minutes]').fill('15');
+          await form.locator('[name=restoration_minutes]').fill('60');
+          await form.locator('[name=warning_minutes]').fill('5');
+          await button('Publish policy').click();
+          await page.getByText('Policy published for future classifications.').waitFor();
           continue;
         }
         if (actor === dispatcher && report) {

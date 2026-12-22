@@ -1,3 +1,4 @@
+import { trackClassification } from './sla-tracking.service.js';
 import { IsNull } from 'typeorm';
 import { outageScopes } from '../config/outage-scopes.js';
 import { isValidId } from '../utils/id.js';
@@ -99,6 +100,7 @@ export function workflow(actor, id, operation, expected, db, audit) {
         outage_id: id, changed_by: uid, from_status: row.current_status,
         to_status: transition.to_status, change_reason: transition.reason, changed_at: () => 'clock_timestamp()',
       });
+      if (operation === 'classify') await trackClassification(m, id);
       let action = operation === 'review' ? 'start_review' : rule[2];
       if (target) {
         const asset = target.resource === 'assets';

@@ -1,0 +1,10 @@
+.sla { padding: 1rem; margin-block: 1rem; }
+.sla ul { display: grid; gap: .75rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); padding: 0; }
+.sla li { list-style: none; padding: .8rem; border: 1px solid #94a3b866; border-left: 4px solid #64748b; border-radius: .6rem; overflow-wrap: anywhere; }
+.sla li[data-status="Met"] { border-left-color: #059669; }
+.sla li[data-status="Breached"] { border-left-color: #dc2626; }
+.sla li[data-status="Approaching"] { border-left-color: #d97706; }
+.sla li span { display: block; font-weight: 700; margin-block: .25rem; }
+.sla form { display: flex; align-items: end; gap: .8rem; flex-wrap: wrap; }
+.sla label { display: grid; gap: .3rem; text-transform: capitalize; }
+.sla :is(input, select) { padding: .5rem; border: 1px solid #94a3b8; border-radius: .4rem; }

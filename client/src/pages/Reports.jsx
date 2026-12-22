@@ -1,3 +1,4 @@
+import Sla from '../components/Sla.jsx';
 import { useEffect, useState } from 'react';
 import { useAuth } from '../auth/AuthContext.js';
 import api from '../services/api.js';
@@ -115,6 +116,7 @@ function Report({definition}) {
           <Bars title="Status distribution" rows={data.distribution} field="status" />
           {!!data.frequency.length && <Bars title="Reports per day" rows={data.frequency} field="day" />}
         </div>}
+        {type === 'outages' && !!data.rows.length && <Sla params={{ references: data.rows.map(row => row.reference).join(',') }} />}
         <div className="asset-panel asset-results">
           <table aria-label={title}>
             <thead><tr>{data.columns.map(key=><th key={key} scope="col">{label(key)}</th>)}</tr></thead>

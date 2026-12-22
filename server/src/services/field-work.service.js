@@ -1,3 +1,4 @@
+import { completeMilestone } from './sla-tracking.service.js';
 import { access, deny, technician } from './assignment-access.service.js';
 import { hasRoleGrant } from './transaction-permission.service.js';
 import { requireAssignmentMember, requireAssignmentDiagnosis } from './record-authorization.service.js';
@@ -170,6 +171,7 @@ export function fieldAdapters(req, operation, db, audit) {
       }
       if (to) await m.insert('OutageStatusHistory', { outage_id: outageId, changed_by: uid,
         from_status: from, to_status: to, changed_at: now });
+      if (to === response) await completeMilestone(m, outageId, 'response');
       if (await audit(m, { ...event, actorId: uid, action }) !== true) throw new Error('Audit failed.');
       return 'committed';
     });
