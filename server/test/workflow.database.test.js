@@ -18,18 +18,24 @@ test('outage workflow on a disposable PostgreSQL cluster', { timeout: 180000 }, 
   await isolatedPostgres(async options => {
     const base = { ...config.options, ...options, username: options.user,
       extra: options, synchronize: false, dropSchema: false, migrationsRun: false };
-    const db = new DataSource(base);
-    await db.initialize();
+    const current = new DataSource(base);
+    let db;
+    await current.initialize();
     const query = (sql, params) => db.query(sql, params);
     const guard = async source => {
       const [row] = await source.query('SELECT current_database() AS db, inet_server_port() AS port');
       assert.deepEqual(row, { db: 'gridwatch_migration_test', port: options.port });
     };
     try {
-      await guard(db);
-      const six = db.migrations.filter(m => Number(m.name.slice(-13)) < 1797776587441);
+      await guard(current);
+      const migrations = [...current.migrations].sort((a, b) => Number(a.name.slice(-13)) - Number(b.name.slice(-13)));
+      const six = migrations.filter(m => Number(m.name.slice(-13)) < 1797776587441);
       assert.equal(six.length, 6);
-      assert.equal(db.migrations.find(m => m.name === correction)?.name, correction);
+      assert.equal(migrations[6].name, correction);
+      // Keep the version 7 rollback independent of every later migration.
+      db = new DataSource({ ...base, migrations: migrations.slice(0, 7).map(m => m.constructor) });
+      await db.initialize();
+      await guard(db);
       const legacy = new DataSource({ ...base, migrations: six.map(m => m.constructor) });
       await legacy.initialize();
       try {
@@ -105,6 +111,25 @@ test('outage workflow on a disposable PostgreSQL cluster', { timeout: 180000 }, 
         assert.deepEqual(await query("SELECT 1 FROM pg_indexes WHERE indexname = 'IDX_b4e432f0e344de07a4e9e229a3'"), []);
       });
       await t.test('reapply migration 7 and verify rows, constraints and schema alignment', apply);
+
+      await t.test('upgrade migration 7 through employee registration without changing workflow records', async () => {
+        const later = [
+          'CreateAuditLogs1797897600000', 'RestorationHistory1797984000000',
+          'WorkOrders1798070400000', 'AssetInspections1798156800000',
+          'PreventiveMaintenance1798243200000', 'Notifications1798329600000',
+          'EmployeeRegistration1798416000000',
+        ];
+        const rows = await snapshot();
+        const constraints = await catalog();
+        assert.deepEqual((await current.runMigrations()).map(m => m.name), later);
+        const history = await query('SELECT name FROM typeorm_migrations ORDER BY id');
+        assert.deepEqual(history.map(row => row.name), migrations.map(m => m.name));
+        assert.equal(await current.showMigrations(), false);
+        assert.deepEqual(await query('SELECT * FROM employee_registration_requests'), []);
+        assert.deepEqual(await snapshot(), rows);
+        assert.deepEqual(await catalog(), constraints);
+        assert.deepEqual((await current.driver.createSchemaBuilder().log()).upQueries, []);
+      });
 
       const reject = (label, constraint, operation, code = '23503') =>
         t.test(label, () => assert.rejects(operation, { code, ...(constraint && { constraint }) }));
@@ -194,7 +219,7 @@ test('outage workflow on a disposable PostgreSQL cluster', { timeout: 180000 }, 
         });
       }
     } finally {
-      await db.destroy();
+      try { if (db?.isInitialized) await db.destroy(); } finally { await current.destroy(); }
     }
   });
 });
