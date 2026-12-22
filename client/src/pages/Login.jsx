@@ -1,3 +1,5 @@
+import RegistrationForm from '../components/RegistrationForm.jsx';
+import { employeeRoles } from '../auth/employeeRoles.js';
 import { useState } from 'react';
 import Brand from '../components/Brand.jsx';
 import Icon from '../components/Icon.jsx';
@@ -6,16 +8,9 @@ import ThemeToggle from '../components/ThemeToggle.jsx';
 import '../styles/login.css';
 import { useAuth } from '../auth/AuthContext.js';
 
-const roles = [
-  'Administrator',
-  'Consumer-Service Agent',
-  'Dispatcher',
-  'Field Technician',
-  'Supervisor',
-  'Maintenance Planner',
-];
+const roles = ['Administrator', ...employeeRoles];
 
-function LoginForm() {
+function LoginForm({ switchMode }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [roleName, setRoleName] = useState('');
@@ -94,11 +89,16 @@ function LoginForm() {
       </button>
       {error && <p role="alert">{error}</p>}
       <p role="status">{pending && 'Signing in…'}</p>
+      <div className="registration-links">
+        <button type="button" disabled={pending} onClick={()=>switchMode('request')}>Request an account</button>
+        <button type="button" disabled={pending} onClick={()=>switchMode('signup')}>Sign Up with invitation</button>
+      </div>
     </form>
   );
 }
 
 export default function Login() {
+  const [mode,switchMode] = useState('login');
   return (
     <main className="login">
       <div className="login__intro theme-surface">
@@ -111,7 +111,8 @@ export default function Login() {
         </div>
       </div>
       <ThemeToggle />
-      <LoginForm />
+      {mode==='login' ? <LoginForm switchMode={switchMode} /> :
+        <RegistrationForm key={mode} mode={mode} switchMode={switchMode} />}
     </main>
   );
 }

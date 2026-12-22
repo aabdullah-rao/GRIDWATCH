@@ -458,7 +458,7 @@ node --test --test-concurrency=1 test/auth.test.js test/auth.database.test.js te
 
 ## Phase 5 account provisioning
 
-There is no public registration. The first Administrator is created locally.
+Employee registration requires approval and a private invitation. The first Administrator is created locally.
 Only an authenticated Administrator can create the five employee roles through
 the API. Neither operation runs during application startup.
 
@@ -1060,3 +1060,36 @@ and refuses future memberships. Existing historical rows are retained.
 Run node --test --test-concurrency=1 test/permissions.test.js test/crew-directory.api.test.js
 test/work-orders.api.test.js with disposable PostgreSQL and the documented
 PLAYWRIGHT_MODULE for browser coverage.
+
+## Approved employee registration
+
+Apply migration 1798416000000 before deploying the account request UI.
+Existing accounts keep their login flow. The five employee roles are eligible.
+Administrator creation remains restricted to the existing bootstrap process.
+
+1. Choose Request an account on the sign-in screen. POST /api/registration/requests
+   accepts full_name, email and role_name. A valid submission returns the same
+   202 response for an existing email, duplicate active request or new request.
+   Email matching is trimmed and case-sensitive. Pending requests cannot sign in.
+2. Open Administration > Account Requests. Verify the person's identity and
+   intended role independently before selecting a role and approving. The
+   review routes require Administrator, users.read, users.create and users.assign_role.
+   GET /api/registration/requests accepts status and page. POST to
+   /api/registration/requests/:id/approve with role_name, or /reject or /revoke
+   with an empty JSON object. Reject pending requests and revoke unused approvals.
+3. Deliver the one-time code and approved role privately to the verified employee.
+   Never put codes in URLs, screenshots, tickets, shared chat or logs. Dismiss
+   the code after delivery. Revoke a lost code and have the employee reapply.
+   Only the SHA-256 digest of the random 32-byte secret is persisted. The code
+   expires in 24 hours. Expired or revoked invitations allow a fresh request.
+4. Choose Sign Up with invitation. POST /api/registration/complete accepts token,
+   email, role_name and password. The server rechecks live approval authority,
+   the approved email and exact role. Provisioning, mandatory audit writes and
+   invitation consumption share a transaction. Sign in separately after success.
+
+All writes use the existing trusted JSON request headers. Request and completion
+have independent per-IP limits using LOGIN_RATE_LIMIT and LOGIN_WINDOW_SECONDS.
+No email provider, new permission grants or automatic login are required.
+
+Run node --test --test-concurrency=1 test/registration.api.test.js test/auth.test.js test/provisioning.test.js
+from server. Set PLAYWRIGHT_MODULE for the two-session Chrome check.

@@ -1,3 +1,4 @@
+import AccountRequests from '../components/AccountRequests.jsx';
 import { useEffect, useState } from 'react';
 import { useAuth } from '../auth/AuthContext.js';
 import { hasPermission } from '../auth/session.js';
@@ -67,6 +68,7 @@ export default function Administration() {
 
   return (
     <section className="areas employees" aria-labelledby="directory-title">
+      {canCreate && user.role.role_name==='Administrator' && <AccountRequests />}
       <div className="areas__heading">
         <div>
           <h2 id="directory-title"><Icon name="Administration" />Employee Directory</h2>

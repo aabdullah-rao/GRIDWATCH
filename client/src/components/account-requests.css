@@ -1,0 +1,11 @@
+.account-requests { background:var(--surface); border:1px solid var(--border); border-radius:var(--radius-panel); padding:1rem; }
+.account-requests summary { font-size:1.15rem; font-weight:700; cursor:pointer; }
+.account-requests fieldset { padding:0; border:0; min-width:0; }
+.account-requests :is(article,form,.request-tools) { display:flex; align-items:center; flex-wrap:wrap; gap:.7rem; }
+.account-requests article { padding-block:1rem; justify-content:space-between; border-block:1px solid var(--border); overflow-wrap:anywhere; }
+.account-requests :is(.request-tools,.invitation) { margin-top:1rem; }
+.account-requests :is(button,select,input) {
+  padding:.7rem; border-radius:.55rem; color:inherit; background:var(--surface); border:1px solid var(--control-border);
+}
+.account-requests select { margin-inline-start:.5rem; max-width:100%; }
+.invitation input { display:block; width:100%; margin-block:.5rem; font-family:monospace; }
