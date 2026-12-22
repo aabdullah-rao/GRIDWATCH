@@ -21,8 +21,8 @@ async function currentMembers(manager, crewIds, leadersOnly = false) {
     INNER JOIN technician_profiles p ON p.technician_id = m.technician_id
     INNER JOIN users u ON u.user_id = p.technician_id
     WHERE m.crew_id = ANY($1::bigint[])
-      AND m.valid_from <= CURRENT_DATE
-      AND (m.valid_to IS NULL OR m.valid_to >= CURRENT_DATE)
+      AND m.valid_from <= (statement_timestamp() AT TIME ZONE 'Asia/Karachi')::date
+      AND (m.valid_to IS NULL OR m.valid_to >= (statement_timestamp() AT TIME ZONE 'Asia/Karachi')::date)
       AND u.archived_at IS NULL
       ${leadersOnly ? 'AND m.is_crew_leader = TRUE' : ''}
     ORDER BY m.crew_id, m.is_crew_leader DESC, u.full_name, m.crew_membership_id
@@ -74,8 +74,8 @@ export function listCrews({ page, limit, search, active, homeServiceAreaId }) {
       FROM crew_memberships m
       INNER JOIN users u ON u.user_id = m.technician_id
       WHERE m.crew_id = ANY($1::bigint[])
-        AND m.valid_from <= CURRENT_DATE
-        AND (m.valid_to IS NULL OR m.valid_to >= CURRENT_DATE)
+        AND m.valid_from <= (statement_timestamp() AT TIME ZONE 'Asia/Karachi')::date
+        AND (m.valid_to IS NULL OR m.valid_to >= (statement_timestamp() AT TIME ZONE 'Asia/Karachi')::date)
         AND u.archived_at IS NULL
       GROUP BY m.crew_id
     `, [crewIds]) : [];

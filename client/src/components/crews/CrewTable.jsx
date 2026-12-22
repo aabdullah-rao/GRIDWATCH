@@ -4,7 +4,7 @@ import { homeArea, leaders } from './crew.js';
 
 const columns = ['Crew', 'Home Service Area', 'Crew Leader', 'Members', 'Status', 'Actions'];
 
-function CrewRow({ crew, onView }) {
+function CrewRow({ crew, onView, onManage }) {
   const leadership = leaders(crew);
   return (
     <tr>
@@ -26,19 +26,21 @@ function CrewRow({ crew, onView }) {
       <td data-label="Actions">
         <button type="button" aria-label={'View ' + (crew.crew_code ?? crew.crew_name ?? 'crew')} aria-haspopup="dialog"
           onClick={event => onView(crew, event.currentTarget)}><Icon name="eye" />View</button>
+        {crew.is_active && onManage && <button type="button" aria-label={'Manage '+crew.crew_code}
+          onClick={e=>onManage({id:crew.crew_id,trigger:e.currentTarget})}>Manage</button>}
       </td>
     </tr>
   );
 }
 
-export default function CrewTable({ crews, page, total, totalPages, loading, error, onPage, onView }) {
+export default function CrewTable({ crews, page, total, totalPages, loading, error, onPage, onView, onManage }) {
   const notice = error ? 'Could not load crews' : loading ? 'Loading field crews' : 'No matching crews';
   return (
     <>
       <table aria-label="Crew directory">
         <thead><tr>{columns.map(name => <th key={name} scope="col">{name}</th>)}</tr></thead>
         <tbody>
-          {crews?.length ? crews.map(crew => <CrewRow key={crew.crew_id} crew={crew} onView={onView} />) :
+          {crews?.length ? crews.map(crew => <CrewRow key={crew.crew_id} crew={crew} onView={onView} onManage={onManage} />) :
             <tr><td colSpan={columns.length}>
               <div className="crew-notice" role={error ? 'alert' : 'status'}>
                 <Icon name="Field Crews" />

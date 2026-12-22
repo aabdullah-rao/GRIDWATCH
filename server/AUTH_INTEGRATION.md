@@ -86,7 +86,7 @@ exception messages reaching the client.
 
 ## Proposed baseline by exact permission key
 
-The proposed catalog contains 42 keys and 78 grants. Wait for team approval
+The proposed catalog contains 47 keys and 83 grants. Wait for team approval
 before upgrading gridwatch. Database grants can differ. Use the current server profile for decisions.
 The source of truth for baseline seeding is `src/config/permissions.js`.
 
@@ -123,6 +123,11 @@ The source of truth for baseline seeding is `src/config/permissions.js`.
 | assignments.reject | - | - | Yes | - | - | - |
 | assignments.withdraw | - | Yes | - | - | - | - |
 | crews.read | - | Yes | - | Yes | Yes | Yes |
+| crews.create | - | - | - | - | - | Yes |
+| crews.update | - | - | - | - | - | Yes |
+| crews.deactivate | - | - | - | - | - | Yes |
+| crews.manage_members | - | - | - | - | - | Yes |
+| crews.assign_leader | - | - | - | - | - | Yes |
 | inspections.read | - | - | Yes | Yes | Yes | - |
 | inspections.schedule | - | - | - | - | Yes | - |
 | inspections.perform | - | - | Yes | - | - | - |

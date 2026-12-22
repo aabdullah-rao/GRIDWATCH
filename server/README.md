@@ -321,8 +321,8 @@ expired sessions can still clear the browser cookie.
 
 ## Phase 4 permission integration
 
-The proposed baseline in `src/config/permissions.js` contains 42 exact keys
-and 78 role grants. Each key uses resource.action. The resource is also the
+The proposed baseline in `src/config/permissions.js` contains 47 exact keys
+and 83 role grants. Each key uses resource.action. The resource is also the
 permission module. The table lists grants only. There is no Administrator
 wildcard and no implied access to other actions on the same resource.
 
@@ -359,6 +359,11 @@ wildcard and no implied access to other actions on the same resource.
 | assignments.reject | - | - | Yes | - | - | - |
 | assignments.withdraw | - | Yes | - | - | - | - |
 | crews.read | - | Yes | - | Yes | Yes | Yes |
+| crews.create | - | - | - | - | - | Yes |
+| crews.update | - | - | - | - | - | Yes |
+| crews.deactivate | - | - | - | - | - | Yes |
+| crews.manage_members | - | - | - | - | - | Yes |
+| crews.assign_leader | - | - | - | - | - | Yes |
 | inspections.read | - | - | Yes | Yes | Yes | - |
 | inspections.schedule | - | - | - | - | Yes | - |
 | inspections.perform | - | - | Yes | - | - | - |
@@ -376,7 +381,7 @@ wildcard and no implied access to other actions on the same resource.
 Compared with the 31-key, 62-grant baseline, an approved upgrade adds three
 permissions and four grants. Consumer-Service Agent and Dispatcher now have
 6 and 12 grants respectively. With inspections, Field Technician, Supervisor and
-Maintenance Planner have 15, 12 and 15 grants respectively. Administrator retains 18.
+Maintenance Planner have 15, 12 and 15 grants respectively. Administrator has 23.
 
 Report submission and priority/severity updates require their own exact keys.
 Creation and classification do not imply these actions. Before associating
@@ -872,8 +877,8 @@ progress to 100 and preserves the completion note.
 
 ## Field crew directory
 
-The read-only crew directory is available to authenticated users with
-`crews.read`. It has no create or edit endpoints.
+The crew directory is available to authenticated users with
+`crews.read`. See Crew administration below for protected writes.
 
 | Endpoint | Result |
 | --- | --- |
@@ -1011,3 +1016,44 @@ The event records preparation, not confirmation of a completed download.
 
 Run node --test test/dashboard.api.test.js with the disposable PostgreSQL
 prerequisites and PLAYWRIGHT_MODULE for dashboard and report checks.
+
+## Crew administration
+
+After deployment run the existing permission seeder before using Field Crews.
+Five new grants go only to Administrator. Other directory readers retain
+read-only access. No schema migration is needed. All routes require crews.read.
+
+GET /api/crews/admin-options loads creation options. Include crew_id to
+retrieve the current crew revision, authorized actions and roster options.
+Writes require trusted JSON headers. Send the quoted revision as If-Match
+on existing crews. Reopen the crew after a conflict.
+
+| Route under /api/crews | Required grant | Body |
+| --- | --- | --- |
+| POST / | crews.create | crew_code, crew_name, home_service_area_id |
+| PATCH /:id | crews.update | Same fields as creation |
+| POST /:id/deactivate | crews.deactivate | Empty object |
+| POST /:id/members | crews.manage_members | technician_id, valid_from, valid_to (nullable) |
+| PATCH /:id/members/:member | crews.manage_members | valid_to, the inclusive last day |
+| POST /:id/leader | crews.assign_leader | membership_id of a current eligible member |
+
+Use decimal-string IDs and YYYY-MM-DD dates in Asia/Karachi. Creation and
+editing also require service_areas.read and an active home area. Adding an
+active Field Technician creates a missing profile in the same transaction.
+Inactive, suspended or archived staff are ineligible. New periods cannot
+start in the past or overlap any crew membership for that technician.
+Roster writes lock the crew parent and competing technician assignments
+serialize through the technician profile. All writes require audit success.
+
+A last day of yesterday ends an older period immediately. A membership
+starting today can end today and remains effective through today. Leadership
+changes split earlier periods at yesterday. Same-day changes update today's
+designation. Ending a leader's membership requires the leader grant too.
+Pending or accepted dispatches, unfinished work orders and inspections block
+membership removal, home-area changes and deactivation. Deactivation ends
+open memberships today with the corresponding membership and leader grants
+and refuses future memberships. Existing historical rows are retained.
+
+Run node --test --test-concurrency=1 test/permissions.test.js test/crew-directory.api.test.js
+test/work-orders.api.test.js with disposable PostgreSQL and the documented
+PLAYWRIGHT_MODULE for browser coverage.
