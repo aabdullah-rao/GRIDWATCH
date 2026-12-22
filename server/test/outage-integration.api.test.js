@@ -48,6 +48,7 @@ async function exercise(t, api) {
   const peer = await session('Consumer-Service Agent');
   const agent = await session('Consumer-Service Agent');
   const dispatcher = await session('Dispatcher');
+  const admin = await session('Administrator');
   async function call(method, path, body, actor = agent, headers = {}) {
     const response = await fetch(api + '/outages' + path, { method, body: JSON.stringify(body),
       headers: { 'Content-Type': 'application/json', Origin: env.FRONTEND_URL, 'X-GridWatch-Request': '1',
@@ -192,9 +193,53 @@ async function exercise(t, api) {
       outageScopes.clear();
     }
   });
+  await t.test('Administrator directory and status history require exact IDs and a live grant', async () => {
+    const first = (await call('POST','',body)).data;
+    const hidden = (await call('POST','',body,peer)).data;
+    const target = '/' + first.outage_id;
+    const read = url => call('GET',url,undefined,admin);
+    for (const areas of [null,['1']]) {
+      if (areas) outageScopes.set(admin.user_id,{outages:[],areas});
+      for (const url of ['',target,target+'/status-history']) {
+        const denied = await read(url);
+        assert.equal(denied.status,403);
+        assert.equal(denied.code,'OUTAGE_SCOPE_REQUIRED');
+      }
+    }
+    outageScopes.set(admin.user_id,{outages:[first.outage_id,outage_id],areas:[]});
+    try {
+      const list = await read('');
+      assert.equal(list.meta.total,1);
+      assert.equal((await read('?search='+hidden.outage_reference)).meta.total,0);
+      const detail = await read(target);
+      assert.deepEqual(list.data,[detail.data]);
+      assert.deepEqual(detail.data,{...first,created_at:list.data[0].created_at});
+      assert.deepEqual(Object.keys(detail.data).sort(),
+        ['created_at','current_status','outage_id','outage_reference','outage_type','priority','severity']);
+      const history = await read(target+'/status-history');
+      assert.deepEqual(history.data,[{from_status:null,to_status:'New',acted_at:history.data[0].acted_at}]);
+      for (const id of [hidden.outage_id,outage_id,'9223372036854775807']) {
+        for (const suffix of ['','/status-history']) assert.equal((await read('/'+id+suffix)).status,404);
+      }
+      for (const suffix of ['/workflow','/crew-assignments','/crew-assignments/history']) {
+        assert.equal((await read(target+suffix)).status,403);
+      }
+      assert.equal((await call('POST','',body,admin)).status,403);
+      assert.equal((await call('PATCH',target+'/status',{to_status:'Reported'},admin,{'If-Match':'"1"'})).status,403);
+      assert.equal((await call('POST',target+'/classification',{},admin)).status,403);
+      const [grant] = await db.query(`DELETE FROM role_permissions WHERE role_id=(SELECT role_id FROM users WHERE user_id=$1)
+        AND permission_id=(SELECT permission_id FROM permissions WHERE permission_key='outages.read')
+        RETURNING role_id,permission_id`,[admin.user_id]);
+      try {
+        for (const url of ['',target,target+'/status-history']) assert.equal((await read(url)).status,403);
+      } finally {
+        await db.manager.insert('RolePermission',grant);
+      }
+    } finally { outageScopes.delete(admin.user_id); }
+  });
   if (process.env.PLAYWRIGHT_MODULE) {
     const { exerciseBrowser } = await import('./e2e/outages.browser.mjs');
     const area = await db.manager.findOneByOrFail('Zone', { zone_code: 'N1' });
-    await t.test('outage browser workflow', () => exerciseBrowser(api, env, agent, dispatcher, area.service_area_id));
+    await t.test('outage browser workflow', () => exerciseBrowser(api, env, agent, dispatcher, area.service_area_id, admin));
   }
 }

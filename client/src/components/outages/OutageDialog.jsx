@@ -38,17 +38,18 @@ export function OutageDetailsDialog({ outage: { outage_id }, user, onSaved, ...p
   const supervisor = user.role.role_name === 'Supervisor';
   const technician = user.role.role_name === 'Field Technician';
   const assignments = (technician || user.role.role_name === 'Dispatcher') && user.permissions.includes('assignments.read');
-  const owner = user.role.role_name === 'Consumer-Service Agent';
+  const historyVisible = ['Consumer-Service Agent', 'Administrator'].includes(user.role.role_name);
+  const workflowVisible = ['Consumer-Service Agent', 'Dispatcher'].includes(user.role.role_name);
   const [result, setResult] = useState(null);
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
     const path = '/outages/' + outage_id;
     Promise.all([api.get(path, { signal }),
-      owner ? api.get(path + '/status-history', { signal }) : null,
+      historyVisible ? api.get(path + '/status-history', { signal }) : null,
       assignments ? api.get(path + '/crew-assignments', { signal }) : null,
       assignments ? api.get(path + '/crew-assignments/history', { signal }) : null,
-      technician || supervisor ? null : api.get(path + '/workflow', { signal })])
+      workflowVisible ? api.get(path + '/workflow', { signal }) : null])
       .then(([detail, history, panel, events, options]) => {
         if (signal.aborted) return;
         const workflow = options?.data.data;
@@ -58,7 +59,7 @@ export function OutageDetailsDialog({ outage: { outage_id }, user, onSaved, ...p
       })
       .catch(() => { if (!signal.aborted) setResult({ error: true }); });
     return () => controller.abort();
-  }, [outage_id, owner, assignments, technician, supervisor]);
+  }, [outage_id, historyVisible, assignments, workflowVisible]);
 
   return (
     <OutageDialog {...props} title="View Outage" onClose={pending ? event => event.preventDefault() : props.onClose}>
@@ -85,7 +86,7 @@ export function OutageDetailsDialog({ outage: { outage_id }, user, onSaved, ...p
         ['Repair In Progress', 'Pending Restoration Approval', 'Restored', 'Closed'].includes(result.outage.current_status) &&
         <Restoration user={user} outageId={outage_id} attempts={result.panel?.attempts}
           pending={pending} setPending={setPending} onSaved={onSaved} />}
-      {owner && <section className="outage-history">
+      {historyVisible && <section className="outage-history">
         <h3>Status history</h3>
         {result.events.length ? <ol>
           {result.events.map(({ from_status, to_status, acted_at }, index) => (

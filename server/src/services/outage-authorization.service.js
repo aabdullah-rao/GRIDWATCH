@@ -66,7 +66,7 @@ export async function reportedOutages(manager, userId, id) {
   return rows.map(row => row.outage_id);
 }
 
-// historyAccess verifies the owner in this same snapshot. Only status transitions
+// historyAccess verifies ownership or explicit Administrator scope in this same snapshot. Only status transitions
 // and timestamps are projected by the existing status history adapter.
 export async function reportedStatusHistory(manager, { outageId, section }) {
   if (section !== 'status-history' || !isValidId(outageId)) return null;
@@ -76,10 +76,15 @@ export async function reportedStatusHistory(manager, { outageId, section }) {
   return { complete: true, outageId, section, historyIds: events.map(row => row.outage_status_history_id) };
 }
 
+export class OutageScopeRequired extends Error {
+  status = 403;
+}
+
 export function directoryAccess(actor, visibleIds, id) {
   const role = actor.role.role_name;
-  if (![technician, 'Dispatcher', 'Supervisor'].includes(role)) return ownerOverview(actor, visibleIds, id);
+  if (![technician, 'Dispatcher', 'Supervisor', 'Administrator'].includes(role)) return ownerOverview(actor, visibleIds, id);
   const ids = outageScopes.get(actor.user_id)?.outages;
+  if (role === 'Administrator' && !ids?.length) throw new OutageScopeRequired();
   if (!ids?.length || !actor.permissions.includes('outages.read')) {
     throw Object.assign(new Error('Access denied.'), { status: 403 });
   }

@@ -19,7 +19,7 @@ import authenticate from '../middleware/auth.middleware.js';
 import trustedRequest from '../middleware/trustedRequest.middleware.js';
 import { requirePermission } from '../middleware/permission.middleware.js';
 import { isValidId } from '../utils/id.js';
-import { authorizeRegistration, directoryAccess } from '../services/outage-authorization.service.js';
+import { authorizeRegistration, directoryAccess, OutageScopeRequired } from '../services/outage-authorization.service.js';
 import { createOutageController, getOutageController, listOutagesController, getOutageStatusHistoryController }
   from '../modules/outages/controllers/outage.controller.js';
 import { createPersistOutage } from '../modules/outages/persistence/outage-registration.js';
@@ -97,6 +97,11 @@ export function createOutageRouter({ visibleIds, disclosure, writeAudit, workflo
       return controller({ ['authorize' + suffix]: authorize, ['read' + suffix]: read })(req, res, next);
     });
   }
+  router.use((error, req, res, next) => {
+    if (!(error instanceof OutageScopeRequired)) return next(error);
+    res.status(403).json({ success: false, code: 'OUTAGE_SCOPE_REQUIRED',
+      message: 'No outage IDs are assigned to your account.', data: null });
+  });
   return router;
 }
 

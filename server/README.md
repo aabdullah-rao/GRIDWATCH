@@ -631,7 +631,12 @@ and audit entry in a single transaction. Use the authenticated session, trusted
 Origin, JSON and the X-GridWatch-Request header set to 1. Registration requires
 outages.create. GET /api/outages, GET /api/outages/:outageId and
 GET /api/outages/:outageId/status-history require outages.read. Agents see only their own unarchived reports. Dispatchers see only
-explicitly assigned unarchived reports, without access to agent history. The list
+explicitly assigned unarchived reports, without access to agent history.
+Administrators with outages.read can view only unarchived reports listed in their
+OUTAGE_SCOPES outages array. Area IDs alone grant no visibility. Status history
+shows transitions and timestamps only. Operational controls and assignment and
+diagnosis histories remain unavailable. Missing outage scope returns HTTP 403
+with OUTAGE_SCOPE_REQUIRED. The list
 supports reference search, type, priority, severity, current status and pagination.
 
 ### Outage workflow access
