@@ -43,9 +43,13 @@ function scoped(user, areas) {
   };
 }
 
+export async function orderScope(m,user) {
+  return scoped(user, await authorize(m,user,'read'));
+}
+
 export function listOrders(user, query) {
   return db.transaction('REPEATABLE READ', async m => {
-    const { sql, parameter } = scoped(user, await authorize(m, user, 'read'));
+    const { sql, parameter } = await orderScope(m,user);
     const { page, limit, status, priority, search } = query;
     const from = sql + ` AND ($2='' OR w.status=$2) AND ($3='' OR w.priority=$3)
       AND strpos(lower(concat_ws(' ', w.title,w.work_order_id,a.asset_tag,a.asset_name,c.crew_name,c.crew_code)),lower($4))>0`;

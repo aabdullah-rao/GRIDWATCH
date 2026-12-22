@@ -948,3 +948,30 @@ on retries. The session determines the recipient on every operation.
 The header refreshes every minute, on focus and after read changes. Messages
 contain fixed summaries. Historical delivery never grants resource access.
 Opening a record requires current authorization through its normal detail API.
+
+## Dashboard summary
+
+GET /api/dashboard/summary requires a session. Omit dates for all records or
+send both from and to as inclusive YYYY-MM-DD dates in Asia/Karachi. Outages
+use report time, assignments use assignment time, work orders and inspections
+use scheduled start, active plans use next due and notifications use creation
+time. Status, account and asset metrics and crew availability are current.
+The daily report chart covers up to 14 days ending on the selected end or today.
+
+- Active outages exclude Restored, Closed and Cancelled. Reported is a subset.
+  Mean restoration minutes use only Restored or Closed records with a valid
+  actual recovery time between report time and now. Missing samples return null.
+- Dispatchers and technicians receive active assignment counts within assignment
+  visibility. Available crews appear only through an authorized Dispatcher
+  panel for a visible Awaiting Crew report. Supervisor review does not imply
+  general assignment visibility.
+- Pending orders are Scheduled. Overdue includes any unfinished order past its
+  scheduled end. Checklist counts include completed inspections only.
+- Asset scores exclude missing scores. Assets use explicit outage areas for
+  Dispatchers and work-order areas for Planners, Supervisors and Administrators.
+  Administrators with users.read see non-archived account counts.
+- Sections without a grant or established scope are omitted. Notifications
+  belong to the signed-in user. No customer interruption indices are estimated.
+
+Run node --test test/dashboard.api.test.js with the isolated PostgreSQL
+prerequisites. Set PLAYWRIGHT_MODULE for mobile and desktop browser checks.

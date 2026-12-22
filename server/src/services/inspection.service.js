@@ -230,3 +230,5 @@ export async function changeInspection(user, action, id, itemId, expected, body)
     throw error;
   }
 }
+
+export { scope as inspectionScope, visibility as inspectionVisibility };
