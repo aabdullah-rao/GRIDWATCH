@@ -975,3 +975,39 @@ The daily report chart covers up to 14 days ending on the selected end or today.
 
 Run node --test test/dashboard.api.test.js with the isolated PostgreSQL
 prerequisites. Set PLAYWRIGHT_MODULE for mobile and desktop browser checks.
+
+## Operational reports
+
+GET /api/reports returns the session's available report types. GET
+/api/reports/:type accepts page (20 rows), status, area (decimal-string service
+area ID where applicable), and paired from and to dates (YYYY-MM-DD, inclusive
+Pakistan time). Area choices are derived from authorized rows. The same scoped
+source drives the paged table, full-filter summaries and CSV.
+
+- outages uses the authorized outage directory and report date. Frequency
+  shows the latest 14 dates with reports. The dashboard recovery calculation
+  ignores missing or invalid timestamps. There is no single outage area.
+- crews uses assignment dates, Dispatcher home-area limits and technician
+  membership. Response duration ends at the recorded response. Per-crew
+  metrics cover the full filter. History omits actors and private reasons.
+- assets shows current condition within dashboard areas. No historical
+  snapshot is inferred. inspections uses scheduled start and counts failed
+  checks as findings. It omits free text and personal details.
+- orders uses scheduled start and the dashboard overdue rule.
+- maintenance requires both plan and order visibility. It includes generated
+  occurrences linked to visible orders and active plans' next due dates.
+  Compliance is on-time completions divided by on-time, late and overdue
+  occurrences in the filter. Future and due-today open items are excluded
+  from that denominator. An empty denominator yields no score. Dates that
+  have no recorded occurrence are never extrapolated.
+
+POST /api/reports/:type/export uses the same query without page and requires
+the trusted Origin, X-GridWatch-Request header and an empty JSON object.
+Exports use quoted UTF-8 CSV with spreadsheet formula protection. Narrow the
+filters on HTTP 413 (more than 10,000 rows). The server records the export
+type and authenticated requester in audit_logs before releasing the CSV.
+The requester is the audit target since no report resource is persisted.
+The event records preparation, not confirmation of a completed download.
+
+Run node --test test/dashboard.api.test.js with the disposable PostgreSQL
+prerequisites and PLAYWRIGHT_MODULE for dashboard and report checks.

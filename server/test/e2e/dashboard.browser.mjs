@@ -55,6 +55,25 @@ export async function exerciseBrowser(api, env, agent, planner) {
           await page.locator('a.order-count').click();
           await page.waitForURL('**/work-orders');
         }
+        await page.goto(origin + '/reports');
+        const report = page.getByRole('combobox',{name:'Report',exact:true});
+        await report.waitFor();
+        if (actor===agent) {
+          assert.equal(await report.locator('option').count(),1);
+          await page.getByRole('combobox',{name:'Status',exact:true}).selectOption('Restored');
+          await button('Apply filters').click();
+          await page.getByText(/Applied filters.*Restored/).waitFor();
+          assert.equal(await page.locator('tbody tr').count(),1);
+          const [file] = await Promise.all([page.waitForEvent('download'),button('Export CSV').click()]);
+          assert.equal(file.suggestedFilename(),'outages.csv');
+          assert.equal(await file.failure(),null);
+        } else {
+          await report.selectOption('maintenance');
+          await button('Next').click();
+          await page.getByText('Page 2 of 2').waitFor();
+          await report.selectOption('inspections');
+          await page.getByRole('table',{name:'Inspection findings'}).waitFor();
+        }
       } finally { await context.close(); }
     }
   } finally {

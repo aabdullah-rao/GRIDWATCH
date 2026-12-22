@@ -1,0 +1,16 @@
+.reports select {
+  display: block;
+  max-width: 100%;
+  margin-top: .25rem;
+  background: var(--surface);
+  color: inherit;
+  border: 1px solid var(--border);
+  padding: .65rem;
+  border-radius: .6rem;
+  font: inherit;
+}
+.reports .metric-range label { min-width: 0; max-width: 100%; }
+.reports .asset-results { overflow-x: auto; }
+.reports .asset-results td { overflow-wrap: anywhere; }
+.reports .kpi-row { grid-template-columns: minmax(6rem, 45%) 1fr auto; }
+.reports .dashboard__panels { grid-template-columns: repeat(auto-fit, minmax(min(100%,22rem),1fr)); }
