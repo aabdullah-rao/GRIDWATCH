@@ -28,6 +28,7 @@ const descriptions = {
 
 function summary(action) {
   const [module, operation] = action.split('.');
+  if (module === 'safety_permits') return 'Permit operation: ' + operation;
   if (module === 'reports') return 'Report exported: ' + operation;
   if (action === 'assignments.reject') return 'Assignment rejected';
   return descriptions[operation] ?? 'Operation recorded';

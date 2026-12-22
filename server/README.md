@@ -878,7 +878,7 @@ but another order cannot start on the same crew or asset until completion.
 These constraints cover maintenance orders, not separate outage dispatches.
 
 Permit classification is explicit and immutable. Permit-required orders can be
-scheduled but cannot start until a verified permit integration exists.
+scheduled and require a valid safety permit for execution (see below).
 Only assigned technicians may execute work. Every change writes a history
 snapshot and an ID-only audit event in the same transaction. Completion sets
 progress to 100 and preserves the completion note.
@@ -943,7 +943,7 @@ Generation is manual. Only a scoped Maintenance Planner with work_orders.create
 and the existing scheduling grants can book a crew. Each successful generation
 advances one occurrence from its due date, including when catching up.
 Prior dates cannot be reissued. Work order, history, plan revision and audit
-events commit together. Permit-required work remains blocked from execution.
+events commit together. Generated orders use the same safety permit checks.
 
 Run node --test test/maintenance.api.test.js from server with the isolated
 PostgreSQL prerequisites. Set PLAYWRIGHT_MODULE for the browser scenario.
@@ -1121,3 +1121,35 @@ decimal strings. Results show the current employee name and known event metadata
 only. Summaries describe actions, not field-level snapshots. Report exports have
 no resource ID because their stored target is the exporting actor. This grant
 does not authorize opening affected records.
+
+### Work order safety permits
+
+Apply the SafetyPermits migration and run npm run seed:permissions before enabling
+the feature. Configure SAFETY_PERMIT_CHECKLIST as a JSON array of 1-50 distinct
+organization-approved labels (up to 250 characters each) and restart the API.
+Missing or invalid configuration blocks requests. No electrical procedures are
+supplied. Confirmation and review record human decisions and cannot certify safety.
+
+GET /api/work-orders/:id returns the configured checklist and permit attempts
+newest first for restricted orders. Use the existing session, trusted JSON headers
+and quoted work order version in If-Match for POST /api/work-orders/:id/permits/:action.
+
+- Maintenance Planner with safety_permits.request and WORK_ORDER_SCOPES submits
+  request with confirmations containing every displayed label in order.
+- A different scoped Supervisor with safety_permits.review can approve or reject
+  the named permit_id, revoke an approved or active permit, or record expiry after
+  the deadline. Reject and revoke require a reason. IDs are decimal strings.
+- Assigned active technicians with work_orders.progress send permit_id to the
+  existing start operation to activate approval. A replacement after revocation
+  during work requires fresh review and explicit activate with permit_id.
+- Validity starts at the scheduled start and ends exclusively at the scheduled
+  end. Expiry blocks execution immediately by database time even before a
+  Supervisor records it. Saving the schedule invalidates pending or live permits.
+  Progress and completion require active coverage. Completion closes the permit.
+  An expired in-progress job stays blocked. Extending an in-progress booking
+  requires a separate approved scheduling policy.
+
+Each attempt retains its reference, checklist, decision and lifecycle timestamps.
+Permit actions are audited in the same transaction. Inspection permits remain
+outside this workflow. Rolling back the migration after restricted execution
+will fail the legacy constraint rather than discard work order records.

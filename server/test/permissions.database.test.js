@@ -66,6 +66,7 @@ test('PostgreSQL permission seeding and authenticated action gates', async t => 
 
     await t.test('upgrade 31 permissions and 62 grants without rewriting existing rows', async () => {
       const additions = [
+        'safety_permits.request', 'safety_permits.review',
         'audit_logs.read',
         'crews.create', 'crews.update', 'crews.deactivate', 'crews.manage_members', 'crews.assign_leader',
         'inspections.read', 'inspections.schedule', 'inspections.perform',
@@ -91,8 +92,8 @@ test('PostgreSQL permission seeding and authenticated action gates', async t => 
         const original = previous.filter(row => expected.includes(row.role_name + ':' + row.permission_key));
         assert.equal(new Set(original.map(row => row.permission_key)).size, 31);
         assert.equal(original.length, 62);
-        assert.equal(permissions.length, 48);
-        assert.equal(expected.length, 84);
+        assert.equal(permissions.length, 50);
+        assert.equal(expected.length, 86);
         assert.deepEqual(await seedPermissions(tx), {
           roles: 0, permissions: additions.length, mappings: expected.length - original.length,
         });
@@ -112,10 +113,10 @@ test('PostgreSQL permission seeding and authenticated action gates', async t => 
           'Field Technician:work_orders.progress',
           'Field Technician:work_orders.read',
           'Maintenance Planner:inspections.read', 'Maintenance Planner:inspections.schedule',
-          'Maintenance Planner:work_orders.create',
+          'Maintenance Planner:safety_permits.request', 'Maintenance Planner:work_orders.create',
           'Maintenance Planner:work_orders.read',
           'Maintenance Planner:work_orders.update',
-          'Supervisor:inspections.read', 'Supervisor:work_orders.read',
+          'Supervisor:inspections.read', 'Supervisor:safety_permits.review', 'Supervisor:work_orders.read',
         ]);
         assert.deepEqual(await seedPermissions(tx), { roles: 0, permissions: 0, mappings: 0 });
         assert.deepEqual(await snapshot(), upgraded);

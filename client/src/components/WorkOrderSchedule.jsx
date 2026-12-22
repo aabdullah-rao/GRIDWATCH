@@ -39,7 +39,7 @@ export default function Schedule({ order, choices, save, onError, finding, plan 
       <label className="order-wide">Instructions<textarea rows={3} defaultValue={finding?.note} name="instructions" maxLength={4000} required /></label>
       <label className="order-wide">Safety permit<select name="permit_required" required>
         <option value="">Confirm permit requirements</option>
-        <option value="yes">Required - execution blocked</option>
+        <option value="yes">Required - approval needed before execution</option>
         <option value="no">I confirm this work requires no permit</option>
       </select></label>
     </>}

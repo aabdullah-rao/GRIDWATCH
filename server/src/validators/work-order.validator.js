@@ -23,6 +23,10 @@ export function instant(value) {
 
 export function validateOrder(action, body) {
   if (action === 'start') {
+    if (isValidId(body?.permit_id)) {
+      fields(body, ['permit_id']);
+      return { permit_id: body.permit_id };
+    }
     fields(body, []);
     return {};
   }

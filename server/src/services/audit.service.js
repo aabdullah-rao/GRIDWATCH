@@ -1,7 +1,9 @@
 import { isValidId } from '../utils/id.js';
 
 // Only IDs and a known action cross this boundary. PostgreSQL supplies the timestamp.
-export const auditActions = Object.freeze(['outages.create', 'users.create', 'users.update', 'users.assign_role',
+export const auditActions = Object.freeze(['safety_permits.request', 'safety_permits.approve', 'safety_permits.reject',
+    'safety_permits.revoke', 'safety_permits.expire', 'safety_permits.cancel',
+    'safety_permits.activate', 'safety_permits.close', 'outages.create', 'users.create', 'users.update', 'users.assign_role',
     'outages.submit_report', 'outages.start_review', 'outages.classify',
     'outages.update_priority_severity', 'outages.associate_zone', 'outages.associate_asset',
     'outages.queue_crew', 'assignments.assign', 'assignments.reassign',
@@ -28,6 +30,7 @@ export async function writeAudit(manager, event) {
     : event.action.startsWith('assignments.') ? event.assignmentId
     : event.action.startsWith('restorations.') ? event.submissionId
     : event.action.startsWith('diagnoses.') ? event.diagnosisId
+    : event.action.startsWith('safety_permits.') ? event.permitId
     : event.action.startsWith('work_orders.') ? event.workOrderId
     : event.action.startsWith('inspections.') ? event.inspectionId
     : event.action.startsWith('maintenance_plans.') ? event.planId
