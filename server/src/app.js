@@ -1,3 +1,4 @@
+import workOrders from './routes/work-order.routes.js';
 import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
@@ -38,6 +39,7 @@ app.use('/api/auth', authRoutes);
 app.use('/api/users', userRoutes);
 app.use('/api/service-areas', serviceAreaRoutes);
 app.use('/api/crews', crewRoutes);
+app.use('/api/work-orders', workOrders);
 app.use('/api', infrastructureLookups);
 app.use('/api/assets', assetRoutes);
 app.use('/api/outages', createOutageRouter({

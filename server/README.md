@@ -321,8 +321,8 @@ expired sessions can still clear the browser cookie.
 
 ## Phase 4 permission integration
 
-The proposed baseline in `src/config/permissions.js` contains 34 exact keys
-and 66 role grants. Each key uses resource.action. The resource is also the
+The proposed baseline in `src/config/permissions.js` contains 39 exact keys
+and 73 role grants. Each key uses resource.action. The resource is also the
 permission module. The table lists grants only. There is no Administrator
 wildcard and no implied access to other actions on the same resource.
 
@@ -359,6 +359,11 @@ wildcard and no implied access to other actions on the same resource.
 | assignments.reject | - | - | Yes | - | - | - |
 | assignments.withdraw | - | Yes | - | - | - | - |
 | crews.read | - | Yes | - | Yes | Yes | Yes |
+| work_orders.read | - | - | Yes | Yes | Yes | - |
+| work_orders.create | - | - | - | - | Yes | - |
+| work_orders.update | - | - | - | - | Yes | - |
+| work_orders.progress | - | - | Yes | - | - | - |
+| work_orders.complete | - | - | Yes | - | - | - |
 | maintenance_plans.read | - | Yes | Yes | Yes | Yes | Yes |
 | maintenance_plans.create | - | - | - | - | Yes | Yes |
 | maintenance_plans.update | - | - | - | - | Yes | Yes |
@@ -367,8 +372,8 @@ wildcard and no implied access to other actions on the same resource.
 
 Compared with the 31-key, 62-grant baseline, an approved upgrade adds three
 permissions and four grants. Consumer-Service Agent and Dispatcher now have
-6 and 12 proposed grants respectively. Field Technician, Supervisor and
-Maintenance Planner retain 10 each. Administrator retains 18.
+6 and 12 grants respectively. With work orders, Field Technician, Supervisor and
+Maintenance Planner have 13, 11 and 13 grants respectively. Administrator retains 18.
 
 Report submission and priority/severity updates require their own exact keys.
 Creation and classification do not imply these actions. Before associating
@@ -767,6 +772,58 @@ such as "5.2". Reload after success or 409. Paths are relative to /api/outages/:
 - POST /restorations/:submissionId/close requires outages.close and {}. Closure
   atomically completes the accepted assignment, records both histories and audits
   both actions. A submitter cannot review or close their own submission.
+
+## Work order management
+
+Apply 1798070400000-WorkOrders.js and run the existing permission seeder on
+the approved deployment target. The migration adds work_orders and
+work_order_history, referencing the existing users, crews, assets and service
+areas. No extension is required. The incremental seed adds five keys and seven
+grants to the 34-key baseline. No Administrator grants change.
+
+Set WORK_ORDER_SCOPES on the server for Maintenance Planners and Supervisors.
+Use decimal-string user IDs and area IDs from that database. Example
+
+    WORK_ORDER_SCOPES='[{"user_id":"12","areas":["2"]},{"user_id":"15","areas":["2","3"]}]'
+
+Restart the API after changing the lists. Empty lists deny access. Field
+Technicians see only work for active crews where they have one current
+membership and active employment. Membership dates follow Asia/Karachi.
+The Dashboard card counts all visible orders. Open Work Orders for scheduling,
+updates and versioned history. Supervisors have read-only access.
+
+All endpoints under /api/work-orders require work_orders.read. Send the
+existing session cookie, trusted Origin, JSON and X-GridWatch-Request header
+on writes. Send quoted If-Match on existing orders, for example "2". Reload
+on conflict. Identifiers stay decimal strings.
+
+| Method and suffix | Behavior |
+| --- | --- |
+| GET base | Search by search, priority and status with page and limit (1-100) |
+| GET /options | Active assets and crews for authorized planners |
+| GET /:id | Current order and newest-first history |
+| POST base | work_orders.create with the fields below |
+| PATCH /:id | work_orders.update with crew_id, priority, scheduled_start and scheduled_end while Scheduled |
+| POST /:id/start | work_orders.progress with {} during the scheduled window |
+| POST /:id/progress | work_orders.progress with increasing integer progress (1-99) and note |
+| POST /:id/complete | work_orders.complete with a nonblank note while In Progress |
+
+Example creation body with illustrative asset, crew and UTC schedule
+
+    {"title":"Inspect transformer","instructions":"Check the meter","asset_id":"7","crew_id":"3","priority":"high","scheduled_start":"2030-06-10T08:00:00Z","scheduled_end":"2030-06-10T10:00:00Z","permit_required":false}
+
+The selected active asset and active crew must share an authorized service
+area. Priority is low, medium, high or critical. Times are entered locally
+and sent in UTC. Unfinished bookings cannot overlap for either crew or asset.
+Adjacent windows are allowed. Work already started can finish after its window,
+but another order cannot start on the same crew or asset until completion.
+These constraints cover maintenance orders, not separate outage dispatches.
+
+Permit classification is explicit and immutable. Permit-required orders can be
+scheduled but cannot start until a verified permit integration exists.
+Only assigned technicians may execute work. Every change writes a history
+snapshot and an ID-only audit event in the same transaction. Completion sets
+progress to 100 and preserves the completion note.
 
 ## Field crew directory
 

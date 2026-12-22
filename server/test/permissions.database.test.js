@@ -67,7 +67,8 @@ test('PostgreSQL permission seeding and authenticated action gates', async t => 
     await t.test('upgrade 31 permissions and 62 grants without rewriting existing rows', async () => {
       const additions = [
         'outages.submit_report', 'outages.update_priority_severity',
-        'outages.associate_affected_resources',
+        'outages.associate_affected_resources', 'work_orders.read', 'work_orders.create',
+        'work_orders.update', 'work_orders.progress', 'work_orders.complete',
       ];
       // Reconstruct the previous catalog in a savepoint, preserving unrelated rows.
       await runner.startTransaction();
@@ -87,7 +88,7 @@ test('PostgreSQL permission seeding and authenticated action gates', async t => 
         const original = previous.filter(row => expected.includes(row.role_name + ':' + row.permission_key));
         assert.equal(new Set(original.map(row => row.permission_key)).size, 31);
         assert.equal(original.length, 62);
-        assert.deepEqual(await seedPermissions(tx), { roles: 0, permissions: 3, mappings: 4 });
+        assert.deepEqual(await seedPermissions(tx), { roles: 0, permissions: 8, mappings: 11 });
         const upgraded = await snapshot();
         assert.deepEqual(upgraded.filter(row => !additions.includes(row.permission_key)), previous);
         assert.deepEqual(upgraded.filter(row => additions.includes(row.permission_key))
@@ -96,6 +97,13 @@ test('PostgreSQL permission seeding and authenticated action gates', async t => 
           'Consumer-Service Agent:outages.submit_report',
           'Dispatcher:outages.associate_affected_resources',
           'Dispatcher:outages.update_priority_severity',
+          'Field Technician:work_orders.complete',
+          'Field Technician:work_orders.progress',
+          'Field Technician:work_orders.read',
+          'Maintenance Planner:work_orders.create',
+          'Maintenance Planner:work_orders.read',
+          'Maintenance Planner:work_orders.update',
+          'Supervisor:work_orders.read',
         ]);
         assert.deepEqual(await seedPermissions(tx), { roles: 0, permissions: 0, mappings: 0 });
         assert.deepEqual(await snapshot(), upgraded);
