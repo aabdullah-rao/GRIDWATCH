@@ -1,3 +1,4 @@
+import AuditLogs from '../components/AuditLogs.jsx';
 import AccountRequests from '../components/AccountRequests.jsx';
 import { useEffect, useState } from 'react';
 import { useAuth } from '../auth/AuthContext.js';
@@ -68,6 +69,7 @@ export default function Administration() {
 
   return (
     <section className="areas employees" aria-labelledby="directory-title">
+      {user.role.role_name === 'Administrator' && hasPermission(user, 'audit_logs.read') && <AuditLogs />}
       {canCreate && user.role.role_name==='Administrator' && <AccountRequests />}
       <div className="areas__heading">
         <div>

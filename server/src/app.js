@@ -1,3 +1,4 @@
+import auditRoutes from './routes/audit.routes.js';
 import registration from './routes/registration.routes.js';
 import reports from './routes/report.routes.js';
 import dashboard from './routes/dashboard.routes.js';
@@ -46,6 +47,7 @@ app.use('/api/registration', registration);
 app.use('/api/reports', reports);
 app.use('/api/dashboard', dashboard);
 app.use('/api/notifications', notifications);
+app.use('/api/audit-logs', auditRoutes);
 app.use('/api/users', userRoutes);
 app.use('/api/service-areas', serviceAreaRoutes);
 app.use('/api/crews', crewRoutes);

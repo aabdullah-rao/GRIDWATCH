@@ -66,6 +66,16 @@ export async function exerciseBrowser(api, env, admin) {
     await click('Sign In');
     await user.waitForURL('**/dashboard');
     await user.locator('.dashboard__cards').waitFor();
+    await review.getByText('Audit Logs', { exact: true }).click();
+    const history = review.getByRole('table', { name: 'Audit history' });
+    await history.waitFor();
+    await review.locator('.audit-filters select[name=action]').selectOption('registration.approve');
+    await review.getByText('Search logs', { exact: true }).click();
+    await history.locator('tbody tr').first().getByText('registration.approve', { exact: true }).waitFor();
+    assert.ok(!(await history.innerText()).includes(token));
+    await review.locator('.audit-filters input[name=actor]').fill('Missing employee');
+    await review.getByText('Search logs', { exact: true }).click();
+    await review.getByText('No matching audit events.').waitFor();
   } finally {
     await browser?.close();
     if (frontend.exitCode === null) {
