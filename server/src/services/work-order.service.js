@@ -108,6 +108,14 @@ async function resources(m, user, areas, asset, crew, previous, planning) {
   return resource.service_area_id;
 }
 
+export async function materialOrder(m, user, id) {
+  const areas = await authorize(m, user, 'progress');
+  const order = await get(m, user, areas, id, true);
+  if (order.status !== 'In Progress') fail(409);
+  await resources(m, user, areas, order.asset_id, order.crew_id, order, false);
+  return order;
+}
+
 export function permitOperation(user, id, expected, action, body) {
   return db.transaction(async m => {
     const role = action === 'request' ? planner : action === 'activate' ? field : 'Supervisor';

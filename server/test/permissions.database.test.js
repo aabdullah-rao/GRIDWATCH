@@ -66,6 +66,7 @@ test('PostgreSQL permission seeding and authenticated action gates', async t => 
 
     await t.test('upgrade 31 permissions and 62 grants without rewriting existing rows', async () => {
       const additions = [
+        'inventory.read', 'inventory.register', 'inventory.replenish', 'inventory.consume',
         'safety_permits.request', 'safety_permits.review',
         'audit_logs.read',
         'crews.create', 'crews.update', 'crews.deactivate', 'crews.manage_members', 'crews.assign_leader',
@@ -92,8 +93,8 @@ test('PostgreSQL permission seeding and authenticated action gates', async t => 
         const original = previous.filter(row => expected.includes(row.role_name + ':' + row.permission_key));
         assert.equal(new Set(original.map(row => row.permission_key)).size, 31);
         assert.equal(original.length, 62);
-        assert.equal(permissions.length, 50);
-        assert.equal(expected.length, 86);
+        assert.equal(permissions.length, 54);
+        assert.equal(expected.length, 91);
         assert.deepEqual(await seedPermissions(tx), {
           roles: 0, permissions: additions.length, mappings: expected.length - original.length,
         });
@@ -103,12 +104,14 @@ test('PostgreSQL permission seeding and authenticated action gates', async t => 
           .map(row => row.role_name + ':' + row.permission_key).sort(), [
           'Administrator:audit_logs.read', 'Administrator:crews.assign_leader', 'Administrator:crews.create',
           'Administrator:crews.deactivate', 'Administrator:crews.manage_members',
-          'Administrator:crews.update',
+          'Administrator:crews.update', 'Administrator:inventory.read', 'Administrator:inventory.register',
+          'Administrator:inventory.replenish',
           'Consumer-Service Agent:outages.associate_affected_resources',
           'Consumer-Service Agent:outages.submit_report',
           'Dispatcher:outages.associate_affected_resources',
           'Dispatcher:outages.update_priority_severity',
           'Field Technician:inspections.perform', 'Field Technician:inspections.read',
+          'Field Technician:inventory.consume', 'Field Technician:inventory.read',
           'Field Technician:work_orders.complete',
           'Field Technician:work_orders.progress',
           'Field Technician:work_orders.read',

@@ -1,3 +1,4 @@
+import Inventory from './Inventory.jsx';
 import WorkOrderPermits from './WorkOrderPermits.jsx';
 import Schedule from './WorkOrderSchedule.jsx';
 import { useEffect, useState } from 'react';
@@ -98,6 +99,7 @@ export default function WorkOrderDialog({ id, trigger, can, onClose, onSaved }) 
         <p>{time(order.scheduled_start)} to {time(order.scheduled_end)}</p>
         <p>{order.instructions}</p>
         {order.permit_required && <WorkOrderPermits order={order} save={save} can={can} />}
+        {order.status === 'In Progress' && can('progress') && <Inventory target={{ work_order_id: id }} />}
         <Execution order={order} can={can} save={save} />
       </>}
       {info?.choices && <Schedule choices={info.choices} order={order} save={save} onError={setError} />}

@@ -69,6 +69,14 @@ async function repairs(m, id, assignment) {
       AND repair_started_at IS NOT NULL AND btrim(repair_activity)<>''
     ORDER BY diagnosis_id FOR UPDATE`, [id, assignment]);
   if (!rows.length) deny(409);
+  // Keep legacy snapshots byte-for-byte compatible when there was no material use.
+  const materials = await m.query(`SELECT t.diagnosis_id,t.transaction_id,t.quantity,i.code,i.name,i.unit
+    FROM material_transactions t JOIN inventory_items i USING(item_id)
+    WHERE t.diagnosis_id=ANY($1::bigint[]) ORDER BY t.transaction_id`, [rows.map(row => row.diagnosis_id)]);
+  for (const row of rows) {
+    const used = materials.filter(item => item.diagnosis_id === row.diagnosis_id);
+    if (used.length) row.materials = used;
+  }
   return JSON.parse(JSON.stringify(rows));
 }
 

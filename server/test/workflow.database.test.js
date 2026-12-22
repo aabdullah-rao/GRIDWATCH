@@ -112,13 +112,13 @@ test('outage workflow on a disposable PostgreSQL cluster', { timeout: 180000 }, 
       });
       await t.test('reapply migration 7 and verify rows, constraints and schema alignment', apply);
 
-      await t.test('upgrade migration 7 through safety permits without changing workflow records', async () => {
+      await t.test('upgrade migration 7 through inventory without changing workflow records', async () => {
         const later = [
           'CreateAuditLogs1797897600000', 'RestorationHistory1797984000000',
           'WorkOrders1798070400000', 'AssetInspections1798156800000',
           'PreventiveMaintenance1798243200000', 'Notifications1798329600000',
           'EmployeeRegistration1798416000000',
-          'SafetyPermits1798502400000',
+          'SafetyPermits1798502400000', 'Inventory1798588800000',
         ];
         const rows = await snapshot();
         const constraints = await catalog();
@@ -128,6 +128,7 @@ test('outage workflow on a disposable PostgreSQL cluster', { timeout: 180000 }, 
         assert.equal(await current.showMigrations(), false);
         assert.deepEqual(await query('SELECT * FROM employee_registration_requests'), []);
         assert.deepEqual(await query('SELECT * FROM safety_permits'), []);
+        assert.deepEqual(await query('SELECT * FROM material_transactions'), []);
         assert.deepEqual(await snapshot(), rows);
         assert.deepEqual(await catalog(), constraints);
         assert.deepEqual((await current.driver.createSchemaBuilder().log()).upQueries, []);

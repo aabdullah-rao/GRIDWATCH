@@ -6,7 +6,7 @@ import { isAbsolute } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { accessCookie } from '../../src/utils/auth-cookie.js';
 
-export async function exerciseBrowser(api, env, planner, tech, supervisor) {
+export async function exerciseBrowser(api, env, planner, tech, supervisor, admin) {
   const module = process.env.PLAYWRIGHT_MODULE;
   const { chromium } = await import(isAbsolute(module) ? pathToFileURL(module).href : module);
   const socket = createServer().listen(0, '127.0.0.1');
@@ -26,7 +26,7 @@ export async function exerciseBrowser(api, env, planner, tech, supervisor) {
       await new Promise(resolve => setTimeout(resolve, 100));
     }
     browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE || undefined });
-    for (const [step, actor] of [planner, tech, supervisor, planner, supervisor, tech].entries()) {
+    for (const [step, actor] of [planner, tech, supervisor, planner, supervisor, tech, admin].entries()) {
       const context = await browser.newContext({ viewport: actor === tech
         ? { width: 390, height: 844 } : { width: 1440, height: 900 } });
       try {
@@ -35,6 +35,22 @@ export async function exerciseBrowser(api, env, planner, tech, supervisor) {
         const page = await context.newPage();
         page.setDefaultTimeout(10000);
         const button = name => page.getByRole('button', { name, exact: true });
+        if (actor === admin) {
+          await page.goto(origin + '/administration');
+          await page.locator('summary').filter({ hasText: /^Inventory$/ }).click();
+          const panel = page.locator('.stock-panel');
+          await panel.getByLabel('Material code').fill('PART-A');
+          await panel.getByLabel('Material name').fill('Browser test part');
+          await panel.getByLabel('Unit').fill('piece');
+          await button('Register material').click();
+          await panel.getByText('Material registered.').waitFor();
+          await panel.locator('select[name=item_id]').selectOption({ index: 1 });
+          await panel.getByLabel('Quantity').fill('10');
+          await button('Replenish stock').click();
+          await panel.getByText('Stock movement recorded.').waitFor();
+          await panel.getByText(/Balance 10/).waitFor();
+          continue;
+        }
         await page.goto(origin + '/dashboard');
         await page.locator('a.order-count').click();
         const dialog = page.getByRole('dialog');
@@ -81,6 +97,13 @@ export async function exerciseBrowser(api, env, planner, tech, supervisor) {
           await button('Start work').click();
           await page.getByText('Work started.', { exact: true }).waitFor();
           await open();
+          await dialog.getByText('Materials used', { exact: true }).click();
+          const stock = dialog.locator('.stock-panel');
+          await stock.locator('select[name=item_id]').selectOption({ index: 1 });
+          await stock.getByLabel('Quantity').fill('1');
+          await button('Record consumption').click();
+          await stock.getByText('Stock movement recorded.').waitFor();
+          await stock.getByText(/WIRE -1 roll/).waitFor();
           await field('progress').fill('60');
           await page.getByLabel('Progress note').fill('Reading confirmed');
           await button('Record progress').click();

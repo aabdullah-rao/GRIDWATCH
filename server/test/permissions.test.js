@@ -14,20 +14,20 @@ const expected = {
   Dispatcher: [...operations, 'crews.read', 'outages.read', 'outages.classify',
     'outages.update_priority_severity', 'outages.associate_affected_resources',
     'outages.cancel', 'outages.assign_crew', 'assignments.withdraw'],
-  'Field Technician': [...operations, 'inspections.read', 'inspections.perform', 'work_orders.read', 'work_orders.progress', 'work_orders.complete', 'outages.read', 'outages.diagnose', 'outages.repair',
+  'Field Technician': [...operations, 'inventory.read', 'inventory.consume', 'inspections.read', 'inspections.perform', 'work_orders.read', 'work_orders.progress', 'work_orders.complete', 'outages.read', 'outages.diagnose', 'outages.repair',
     'outages.submit_restoration', 'assignments.accept', 'assignments.reject'],
   Supervisor: [...operations, 'safety_permits.review', 'inspections.read', 'work_orders.read', 'crews.read', 'outages.read', 'outages.cancel',
     'outages.approve_restoration', 'outages.reject_restoration', 'outages.close'],
   'Maintenance Planner': [...planning, 'safety_permits.request', 'inspections.read', 'inspections.schedule', 'work_orders.read', 'work_orders.create', 'work_orders.update'],
-  Administrator: [...planning, 'audit_logs.read', 'crews.create', 'crews.update', 'crews.deactivate', 'crews.manage_members',
+  Administrator: [...planning, 'inventory.read', 'inventory.register', 'inventory.replenish', 'audit_logs.read', 'crews.create', 'crews.update', 'crews.deactivate', 'crews.manage_members',
     'crews.assign_leader', 'outages.read', 'service_areas.create', 'service_areas.update',
     'service_areas.archive', 'users.read', 'users.create', 'users.update', 'users.assign_role'],
 };
 
 test('catalog has unique valid keys and only the six proposed role grants', () => {
   const actual = {};
-  assert.equal(new Set(permissions.map(row => row.permission_key)).size, 50);
-  assert.equal(permissions.length, 50);
+  assert.equal(new Set(permissions.map(row => row.permission_key)).size, 54);
+  assert.equal(permissions.length, 54);
   for (const row of permissions) {
     assert.match(row.permission_key, /^[a-z_]+\.[a-z_]+$/);
     assert.ok(isPermission(row.permission_key));
@@ -39,8 +39,8 @@ test('catalog has unique valid keys and only the six proposed role grants', () =
   for (const list of Object.values(actual)) list.sort();
   for (const list of Object.values(expected)) list.sort();
   assert.deepEqual(actual, expected);
-  assert.deepEqual(Object.keys(expected).map(name => actual[name].length), [6, 12, 15, 13, 16, 24]);
-  assert.equal(Object.values(actual).flat().length, 86);
+  assert.deepEqual(Object.keys(expected).map(name => actual[name].length), [6, 12, 17, 13, 16, 27]);
+  assert.equal(Object.values(actual).flat().length, 91);
 });
 
 test('action gate ignores client claims, denies unknown keys and has no Administrator bypass', () => {

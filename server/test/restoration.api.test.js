@@ -47,7 +47,7 @@ async function exercise(t, api) {
   const agent = await session('Consumer-Service Agent');
   const dispatcher = await session('Dispatcher');
   async function call(method, path, body, actor = agent, headers = {}) {
-    const response = await fetch(api + '/outages' + path, { method, body: JSON.stringify(body),
+    const response = await fetch(api + (path.startsWith('/inventory') ? '' : '/outages') + path, { method, body: JSON.stringify(body),
       headers: { 'Content-Type': 'application/json', Origin: env.FRONTEND_URL, 'X-GridWatch-Request': '1',
         Cookie: actor ? accessCookie + '=' + actor.token : '', ...headers } });
     assert.equal(response.headers.get('cache-control'), 'no-store');
@@ -113,11 +113,22 @@ async function exercise(t, api) {
     await db.query('UPDATE outage_diagnoses SET repair_activity=NULL');
     assert.equal((await submit(1)).status, 409);
     await db.query("UPDATE outage_diagnoses SET repair_activity='Replaced cable'");
+    const [part] = await db.query(`INSERT INTO inventory_items(service_area_id,code,name,unit,balance,created_by)
+      VALUES ($1,'C1','Fixture cable','roll',3,$2) RETURNING item_id`, [service_area_id, tech.user_id]);
+    const target = { outage_id, crew_assignment_id, diagnosis_id };
+    const consume = { item_id: part.item_id, quantity: 2, reference: randomUUID(), target, version: 1 };
+    assert.equal((await call('POST', '/inventory/consume', consume, other)).status, 403);
+    assert.equal((await call('POST', '/inventory/consume', {
+      ...consume, target: { ...target, diagnosis_id: '9999999' },
+    }, tech)).status, 404);
+    assert.equal((await call('POST', '/inventory/consume', consume, tech)).status, 201);
     const attempts = await Promise.all([submit(1), submit(1)]);
     assert.deepEqual(attempts.map(a => a.status).sort(), [201, 409]);
     const { entries } = (await history()).data;
     assert.equal(entries.length, 1);
     assert.equal(entries[0].decision, 'Pending');
+    assert.equal(entries[0].repairs[0].materials[0].quantity, 2);
+    assert.equal((await call('POST', '/inventory/consume', consume, tech)).status, 409);
     first = path + '/' + entries[0].submission_id;
   });
   await t.test('independent review, return to repair, immutable evidence and fresh work', async () => {
@@ -170,7 +181,7 @@ async function exercise(t, api) {
     assert.equal(await db.manager.count('OutageStatusHistory'), 5);
     assert.deepEqual((await history(tech)).data.entries.map(e => e.decision), ['Approved','Rejected']);
     assert.deepEqual((await db.query('SELECT action FROM audit_logs ORDER BY audit_id')).map(r => r.action),
-      ['restorations.submit','restorations.reject','diagnoses.repair_activity','restorations.submit',
+      ['inventory.consume','restorations.submit','restorations.reject','diagnoses.repair_activity','restorations.submit',
         'restorations.approve','assignments.complete','outages.close']);
   });
   await t.test('notification delivery to scoped recipients', async () => {
