@@ -1,3 +1,7 @@
+import { useEffect, useState } from 'react';
+import { Link } from 'react-router';
+import { useAuth } from '../auth/AuthContext.js';
+import api from '../services/api.js';
 import ThemeArtwork from '../components/ThemeArtwork.jsx';
 import Icon from '../components/Icon.jsx';
 import SummaryCard from '../components/SummaryCard.jsx';
@@ -34,12 +38,27 @@ function EmptyPanel({ id, title, icon, illustration, children }) {
   );
 }
 
+function OrderCount({ card }) {
+  const [value, setValue] = useState(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    api.get('/work-orders', { params: { limit: 1 }, signal: controller.signal })
+      .then(({ data }) => setValue(data.meta.total)).catch(() => setValue(null));
+    return () => controller.abort();
+  }, []);
+  return <Link to="/work-orders" className="order-count">
+    <SummaryCard {...card} value={value} />
+  </Link>;
+}
+
 export default function Dashboard() {
+  const { user } = useAuth();
   return (
     <div className="dashboard">
       <WelcomeHero />
       <section className="dashboard__cards" aria-label="Operational summary">
-        {summaryCards.map(card => <SummaryCard key={card.variant} {...card} />)}
+        {summaryCards.map(card => card.variant === 'maintenance' && user.permissions.includes('work_orders.read')
+          ? <OrderCount key={user.user_id} card={card} /> : <SummaryCard key={card.variant} {...card} />)}
       </section>
       <div className="dashboard__panels">
         <EmptyPanel id="grid-map" title="Grid Map" icon="Service Areas" illustration="map">

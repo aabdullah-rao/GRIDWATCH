@@ -167,3 +167,6 @@
   .hero .hero__description { max-width: 34ch; }
   .hero h2 { font-size: clamp(1.4rem, 8cqw, 1.9rem); }
 }
+
+.order-count { color: inherit; text-decoration: none; }
+.order-count .summary-card { height: 100%; }

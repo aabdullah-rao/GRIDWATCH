@@ -1,3 +1,4 @@
+import WorkOrders from '../pages/WorkOrders.jsx';
 import Administration from '../pages/Administration.jsx';
 import FieldCrews from '../pages/FieldCrews.jsx';
 import Assets from '../pages/Assets.jsx';
@@ -26,6 +27,9 @@ export default function AppRouter() {
               <RequirePermission permission={routePermissions['/field-crews']}><FieldCrews /></RequirePermission>
             } />
             <Route path="assets" element={<RequirePermission permission={routePermissions["/assets"]}><Assets /></RequirePermission>} />
+            <Route path="work-orders" element={
+              <RequirePermission permission={routePermissions['/work-orders']}><WorkOrders /></RequirePermission>
+            } />
             <Route path="outages" element={<RequirePermission permission={routePermissions["/outages"]}><Outages /></RequirePermission>} />
             <Route path="service-areas" element={<RequirePermission permission={routePermissions["/service-areas"]}><ServiceAreas /></RequirePermission>} />
           </Route>
