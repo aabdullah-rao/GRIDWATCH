@@ -1,3 +1,4 @@
+import reports from './routes/report.routes.js';
 import dashboard from './routes/dashboard.routes.js';
 import notifications from './routes/notification.routes.js';
 import maintenance from './routes/maintenance.routes.js';
@@ -40,6 +41,7 @@ app.use(cors({
 // Omit URLs, headers and bodies from request logs.
 app.use(morgan(':method :status :response-time ms'));
 app.use('/api/auth', authRoutes);
+app.use('/api/reports', reports);
 app.use('/api/dashboard', dashboard);
 app.use('/api/notifications', notifications);
 app.use('/api/users', userRoutes);

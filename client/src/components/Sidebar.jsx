@@ -29,7 +29,7 @@ const navigationGroups = [
   },
   {
     title: 'Monitoring',
-    items: [{ label: 'Notifications', to: '/notifications' }, { label: 'Reports' }],
+    items: [{ label: 'Notifications', to: '/notifications' }, { label: 'Reports', to: '/reports' }],
   },
   {
     title: 'System',

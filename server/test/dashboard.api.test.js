@@ -143,6 +143,8 @@ async function exercise(t, api) {
       assert.equal(hidden.plans.upcoming,0);
     }
   });
+  const { checkReports } = await import('./helpers/reports.js');
+  await checkReports(t,api,env,{agent,tech,planner,supervisor,other,dispatcher,admin,area,asset_id});
   if (process.env.PLAYWRIGHT_MODULE) {
     const {exerciseBrowser} = await import('./e2e/dashboard.browser.mjs');
     await t.test('live dashboard filters and role links',()=>exerciseBrowser(api,env,agent,planner));

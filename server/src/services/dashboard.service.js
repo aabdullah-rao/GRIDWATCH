@@ -8,9 +8,9 @@ import { orderScope } from './work-order.service.js';
 import { inspectionScope, inspectionVisibility } from './inspection.service.js';
 import { planScope } from './maintenance.service.js';
 
-const local = column => `(${column} AT TIME ZONE 'Asia/Karachi')::date`;
+export const local = column => `(${column} AT TIME ZONE 'Asia/Karachi')::date`;
 const range = column => `${column} BETWEEN coalesce($2::date,'-infinity') AND coalesce($3::date,'infinity')`;
-const today = local('now()');
+export const today = local('now()');
 
 // A missing module grant or scope hides that section. Propagate database failures.
 async function allowed(resolve) {
@@ -21,11 +21,36 @@ async function allowed(resolve) {
   }
 }
 
+export const restorationMinutes = `CASE WHEN current_status IN ('Restored','Closed')
+  AND actual_restoration_at BETWEEN reported_at AND now()
+  THEN extract(epoch FROM actual_restoration_at-reported_at)/60 END`;
+export const overdueOrder = "w.status<>'Completed' AND w.scheduled_end<now()";
+export const average = column => `round(avg(${column}),1)::float8`;
+export const assetSource = `FROM assets a JOIN zones z USING(zone_id) JOIN service_areas s USING(service_area_id)
+  WHERE z.is_active AND s.is_active AND a.archived_at IS NULL AND a.asset_status<>'archived'
+  AND s.service_area_id=ANY($1::bigint[])`;
+
+export function assetAreas(user) {
+  const role = user.role.role_name;
+  if (!['Maintenance Planner','Supervisor','Dispatcher','Administrator'].includes(role)) return [];
+  return (role === 'Dispatcher' ? outageScopes.get(user.user_id)?.areas : workAreas.get(user.user_id)) ?? [];
+}
+
+export async function outageIds(m,user) {
+  const access = await allowed(() => directoryAccess(user,reportedOutages));
+  return access && access.resolveOutageIds(m,access.authorizeList(user).scope);
+}
+
+export async function assignmentScope(m,user,ids) {
+  if (user.role.role_name === 'Dispatcher') {
+    return { column:'c.home_service_area_id', values:outageScopes.get(user.user_id).areas };
+  }
+  return { column:'a.crew_assignment_id', values:(await memberAttempts(m,user,ids)).map(a => a.crew_assignment_id) };
+}
+
 async function operations(m,user,data,can,dates) {
   const role = user.role.role_name;
-  const access = await allowed(() => directoryAccess(user,reportedOutages));
-  if (!access) return;
-  const ids = await access.resolveOutageIds(m,access.authorizeList(user).scope);
+  const ids = await outageIds(m,user);
   if (!ids) return;
   const params = [ids,...dates];
   const reported = local('reported_at');
@@ -35,8 +60,7 @@ async function operations(m,user,data,can,dates) {
     count(*) FILTER (WHERE current_status='Reported')::int AS reported,
     count(*) FILTER (WHERE current_status='Restored')::int AS restored,
     count(*) FILTER (WHERE current_status='Closed')::int AS closed,
-    round(avg(extract(epoch FROM actual_restoration_at-reported_at)/60)
-      FILTER (WHERE current_status IN ('Restored','Closed') AND actual_restoration_at BETWEEN reported_at AND now()),1)::float8
+    ${average(restorationMinutes)}
       AS average_restoration_minutes ${source}`,params);
   summary.trend = await m.query(`WITH days AS (
     SELECT coalesce($3::date,${today}) - n AS day FROM generate_series(0,13) n
@@ -46,14 +70,13 @@ async function operations(m,user,data,can,dates) {
   data.outages = summary;
   if (!['Dispatcher','Field Technician'].includes(role) || !await can('assignments.read')) return;
   const dispatch = role === 'Dispatcher';
-  const scope = dispatch ? outageScopes.get(user.user_id).areas :
-    (await memberAttempts(m,user,ids)).map(a => a.crew_assignment_id);
+  const scope = await assignmentScope(m,user,ids);
   [data.assignments] = await m.query(`SELECT count(*)::int AS active,
     count(*) FILTER (WHERE assignment_status='Pending')::int AS pending
     FROM crew_assignments a JOIN crews c USING(crew_id)
     WHERE outage_id=ANY($1::bigint[]) AND assignment_status IN ('Pending','Accepted')
     AND ${range(local('assigned_at'))}
-    AND ${dispatch ? 'c.home_service_area_id' : 'a.crew_assignment_id'}=ANY($4::bigint[])`,[...params,scope]);
+    AND ${scope.column}=ANY($4::bigint[])`,[...params,scope.values]);
   if (dispatch && await can('outages.assign_crew') && await can('crews.read')) {
     const [waiting] = await m.query(`SELECT outage_id ${source} AND current_status='Awaiting Crew' LIMIT 1`,params);
     if (waiting) data.assignments.available = (await assignmentPanel(m,user,waiting.outage_id)).crews.length;
@@ -77,7 +100,7 @@ export function dashboard(user,from,to) {
         count(*) FILTER (WHERE w.status='Scheduled')::int AS pending,
         count(*) FILTER (WHERE w.status='In Progress')::int AS in_progress,
         count(*) FILTER (WHERE w.status='Completed')::int AS completed,
-        count(*) FILTER (WHERE w.status<>'Completed' AND w.scheduled_end<now())::int AS overdue
+        count(*) FILTER (WHERE ${overdueOrder})::int AS overdue
         ${orders.sql} AND ${range(local('w.scheduled_start'))}`,[orders.parameter,...dates]);
     }
     if (await can('inspections.read')) {
@@ -102,14 +125,10 @@ export function dashboard(user,from,to) {
         count(*) FILTER (WHERE p.next_due>${today})::int AS upcoming
         ${plans.from} AND p.status='Active' AND ${range('p.next_due')}`,[plans.param,...dates]);
     }
-    const areas = role === 'Dispatcher' ? outageScopes.get(uid)?.areas : workAreas.get(uid);
-    if (areas?.length && ['Maintenance Planner','Supervisor','Dispatcher','Administrator'].includes(role) &&
-        await can('assets.read')) {
+    const areas = assetAreas(user);
+    if (areas.length && await can('assets.read')) {
       [data.assets] = await m.query(`SELECT count(*)::int AS total,count(condition_score)::int AS scored,
-        round(avg(condition_score),1)::float8 AS average_score FROM assets a
-        JOIN zones z USING(zone_id) JOIN service_areas s USING(service_area_id)
-        WHERE z.is_active AND s.is_active AND a.archived_at IS NULL AND a.asset_status<>'archived'
-        AND s.service_area_id=ANY($1::bigint[])`,[areas]);
+        ${average('condition_score')} AS average_score ${assetSource}`,[areas]);
     }
     if (role === 'Administrator' && await can('users.read')) {
       [data.accounts] = await m.query(`SELECT count(*)::int AS total,
