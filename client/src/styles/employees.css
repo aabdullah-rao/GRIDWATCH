@@ -30,3 +30,19 @@
   .employees .areas__filters select { width: 100%; }
   .employees .areas__pagination { flex-wrap: wrap; }
 }
+
+.audit-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 1rem;
+  padding: 1rem;
+}
+.audit-filters label { display: grid; gap: .35rem; font-size: .85rem; max-width: 100%; }
+.audit-filters :is(input, select, button) {
+  min-width: 0;
+  font: inherit;
+  padding: .6rem;
+  border-radius: .5rem;
+  border: 1px solid #cbd5e1;
+}

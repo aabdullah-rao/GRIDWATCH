@@ -127,6 +127,35 @@ test('approved registration on isolated PostgreSQL', { timeout: 180000 }, async 
         } finally {await db.query('ALTER TABLE audit_logs DROP CONSTRAINT fail_registration');}
         await post(complete,input,null,201);
       });
+      await t.test('audit access, UTC filters, pagination and confidential fields', async () => {
+        const logs = '/audit-logs';
+        await post(logs, undefined, null, 401);
+        await post(logs, undefined, other, 403);
+        for (const query of ['page=0', 'limit=101', 'from=2026-02-30', 'actor_id=-1',
+          'from=2026-02-02&to=2026-01-01', 'action=unknown', 'target_id=9223372036854775808']) {
+          await post(logs + '?' + query, undefined, admin, 400);
+        }
+        await db.query(`INSERT INTO audit_logs(actor_id,action,target_id,occurred_at) VALUES
+          ($1,'private.token',5,'2001-01-02 00:00Z'), ($1,'users.create',6,'2001-01-02 23:59:59Z'),
+          ($1,'users.create',7,'2001-01-02 23:59:59Z'), ($1,'users.create',8,'2001-01-03 00:00Z')`, [admin.user_id]);
+        const get = async query => (await post(logs + '?' + query, undefined, admin, 200)).data.events;
+        const dates = 'from=2001-01-02&to=2001-01-02';
+        assert.deepEqual((await get(dates)).map(row => row.target_id), ['7', '6']);
+        const filters = dates + '&actor=EXISTING&resource=users&action=users.create&limit=1';
+        assert.equal((await get(filters + '&page=2'))[0].target_id, '6');
+        for (const filter of ['actor=absent', 'actor_id=' + other.user_id, 'resource=assets',
+          'action=users.update', 'target_id=8']) assert.deepEqual(await get(dates + '&' + filter), []);
+        const events = await get('action=registration.approve');
+        assert.ok(events.length);
+        assert.equal(events[0].summary, 'Request approved');
+        assert.deepEqual(Object.keys(events[0]).sort(),
+          ['action','actor_id','actor_name','audit_id','occurred_at','resource','summary','target_id']);
+        assert.doesNotMatch(JSON.stringify(events), /password|token|hash|@|secret/i);
+        for (const method of ['PATCH','DELETE']) {
+          const response = await fetch(api + logs, { method, headers: { Cookie: accessCookie + '=' + admin.token } });
+          assert.equal(response.status, 404);
+        }
+      });
       if (process.env.PLAYWRIGHT_MODULE) {
         const {exerciseBrowser}=await import('./e2e/registration.browser.mjs');
         await t.test('request, private delivery, signup and sign-in in Chrome',()=>exerciseBrowser(api,env,admin));

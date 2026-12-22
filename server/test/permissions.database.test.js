@@ -66,6 +66,7 @@ test('PostgreSQL permission seeding and authenticated action gates', async t => 
 
     await t.test('upgrade 31 permissions and 62 grants without rewriting existing rows', async () => {
       const additions = [
+        'audit_logs.read',
         'crews.create', 'crews.update', 'crews.deactivate', 'crews.manage_members', 'crews.assign_leader',
         'inspections.read', 'inspections.schedule', 'inspections.perform',
         'outages.submit_report', 'outages.update_priority_severity',
@@ -90,8 +91,8 @@ test('PostgreSQL permission seeding and authenticated action gates', async t => 
         const original = previous.filter(row => expected.includes(row.role_name + ':' + row.permission_key));
         assert.equal(new Set(original.map(row => row.permission_key)).size, 31);
         assert.equal(original.length, 62);
-        assert.equal(permissions.length, 47);
-        assert.equal(expected.length, 83);
+        assert.equal(permissions.length, 48);
+        assert.equal(expected.length, 84);
         assert.deepEqual(await seedPermissions(tx), {
           roles: 0, permissions: additions.length, mappings: expected.length - original.length,
         });
@@ -99,7 +100,7 @@ test('PostgreSQL permission seeding and authenticated action gates', async t => 
         assert.deepEqual(upgraded.filter(row => !additions.includes(row.permission_key)), previous);
         assert.deepEqual(upgraded.filter(row => additions.includes(row.permission_key))
           .map(row => row.role_name + ':' + row.permission_key).sort(), [
-          'Administrator:crews.assign_leader', 'Administrator:crews.create',
+          'Administrator:audit_logs.read', 'Administrator:crews.assign_leader', 'Administrator:crews.create',
           'Administrator:crews.deactivate', 'Administrator:crews.manage_members',
           'Administrator:crews.update',
           'Consumer-Service Agent:outages.associate_affected_resources',

@@ -28,6 +28,7 @@ export const permissions = Object.freeze([
   permission('assets.create', 'Create assets.', assetManagers),
   permission('assets.update', 'Update assets.', assetManagers),
   permission('assets.archive', 'Archive assets.', assetManagers),
+  permission('audit_logs.read', 'View sanitized audit history.', [admin]),
   permission('users.read', 'View users.', [admin]),
   permission('users.create', 'Create users.', [admin]),
   permission('users.update', 'Update users.', [admin]),

@@ -1108,3 +1108,16 @@ No email provider, new permission grants or automatic login are required.
 
 Run node --test --test-concurrency=1 test/registration.api.test.js test/auth.test.js test/provisioning.test.js
 from server. Set PLAYWRIGHT_MODULE for the two-session Chrome check.
+
+### Audit Logs
+
+Run the existing `npm run seed:permissions` from server on the approved deployment
+database to add `audit_logs.read` for Administrators. Refresh the session and open
+Administration > Audit Logs. No storage migration is needed.
+
+GET /api/audit-logs accepts inclusive UTC dates (from, to), actor (name substring),
+actor_id, action, resource (module), target_id, page and limit (1-100). IDs are
+decimal strings. Results show the current employee name and known event metadata
+only. Summaries describe actions, not field-level snapshots. Report exports have
+no resource ID because their stored target is the exporting actor. This grant
+does not authorize opening affected records.
