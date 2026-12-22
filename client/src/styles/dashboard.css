@@ -170,3 +170,24 @@
 
 .order-count { color: inherit; text-decoration: none; }
 .order-count .summary-card { height: 100%; }
+
+.metric-link, .kpi-panel a { color: inherit; text-decoration: none; }
+.dashboard__cards article { height: 100%; }
+.metric-range { display: flex; flex-wrap: wrap; gap: 1rem; align-items: end; }
+.metric-range label { display: grid; gap: .35rem; }
+.metric-range input, .metric-range button:not(.primary-action) {
+  color: inherit; background: var(--surface); border: 1px solid var(--border);
+  padding: .65rem .85rem; border-radius: .6rem; font: inherit;
+}
+.metric-caption, .kpi-panel p { color: var(--text-secondary); font-size: .9rem; line-height: 1.5; }
+.dashboard__panels { grid-auto-rows: auto; }
+.kpi-panel { gap: 1rem; min-width: 0; min-height: 0; }
+.kpi-panel a:hover { text-decoration: underline; }
+.kpi-row { display: grid; grid-template-columns: 8rem 1fr auto; align-items: center; gap: .6rem; margin-block: .65rem; }
+.kpi-row meter { width: 100%; min-width: 0; height: 1.2rem; }
+.kpi-row meter::-webkit-meter-optimum-value { background: var(--brand); }
+.trend { display: flex; gap: .4rem; overflow-x: auto; padding-block: 1rem; }
+.trend div { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: end;
+  height: 10rem; gap: .4rem; min-width: 1.6rem; font-size: .78rem; }
+.trend i { background: var(--brand); width: 65%; border-radius: .3rem .3rem 0 0; }
+.trend time { writing-mode: vertical-rl; flex-shrink: 0; }

@@ -126,3 +126,5 @@ export async function changePlan(user,action,id,expected,input) {
     throw error;
   }
 }
+
+export { scope as planScope };
