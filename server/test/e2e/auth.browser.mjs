@@ -31,9 +31,10 @@ async function waitForApp(origin, child) {
   throw new Error('Vite failed to start.');
 }
 
-async function signIn(page, email, password) {
+async function signIn(page, email, password, role) {
   await page.getByLabel('Email address').fill(email);
   await page.getByLabel('Password', { exact: true }).fill(password);
+  await page.locator('#role_name').selectOption(role);
   await page.getByRole('button', { name: 'Sign In', exact: true }).click();
 }
 
@@ -87,10 +88,10 @@ test('browser authentication against real Express and PostgreSQL', async t => {
             if (index === 0) {
               await page.getByRole('button', { name: 'Sign In', exact: true }).click();
               await page.getByText('Enter your email address.', { exact: true }).waitFor();
-              await signIn(page, user.email, 'incorrect password');
+              await signIn(page, user.email, 'incorrect password', user.role.role_name);
               await page.getByText('Invalid email or password.', { exact: true }).waitFor();
             }
-            await signIn(page, user.email, password);
+            await signIn(page, user.email, password, user.role.role_name);
             await page.waitForURL('**/assets');
             await page.getByRole('heading', { name: 'Assets Management', exact: true }).waitFor();
             await page.getByText(user.role.role_name, { exact: true }).waitFor();
@@ -102,6 +103,12 @@ test('browser authentication against real Express and PostgreSQL', async t => {
             const browserStorage = await page.evaluate(() => JSON.stringify({ ...localStorage, ...sessionStorage }));
             assert.ok(!browserStorage.includes(password) && !browserStorage.includes(session.value));
 
+            const response = await context.request.get(api + '/users');
+            assert.equal(response.status(), user.role.role_name === 'Administrator' ? 200 : 403);
+            await page.goto(origin + '/dashboard');
+            await page.locator('.dashboard__cards').waitFor();
+            await page.goto(origin + '/assets');
+            await page.getByRole('heading', { name: 'Assets Management', exact: true }).waitFor();
             await page.reload();
             await page.getByRole('heading', { name: 'Assets Management', exact: true }).waitFor();
             await page.goto(origin + '/outages');
@@ -126,7 +133,7 @@ test('browser authentication against real Express and PostgreSQL', async t => {
           const page = await context.newPage();
           page.setDefaultTimeout(10000);
           await page.goto(origin + '/login');
-          await signIn(page, users[0].email, password);
+          await signIn(page, users[0].email, password, users[0].role.role_name);
           await page.getByRole('link', { name: 'Administration', exact: true }).click();
           await page.waitForURL('**/administration');
           const dialog = page.getByRole('dialog');
@@ -178,7 +185,7 @@ test('browser authentication against real Express and PostgreSQL', async t => {
           await row.getByText('Active', { exact: true }).waitFor();
           await button('Sign out').click();
           await page.waitForURL('**/login');
-          await signIn(page, 'managed@example.test', password);
+          await signIn(page, 'managed@example.test', password, 'Supervisor');
           await page.waitForURL('**/dashboard');
           assert.equal(await page.getByRole('link', { name: 'Administration' }).count(), 0);
           await page.goto(origin + '/administration');
@@ -195,12 +202,12 @@ test('browser authentication against real Express and PostgreSQL', async t => {
         try {
           const page = await context.newPage();
           await page.goto(origin + '/login');
-          await signIn(page, user.email, password);
+          await signIn(page, user.email, password, user.role.role_name);
           await page.waitForURL('**/dashboard');
           await db.getRepository(User).update({ user_id: user.user_id }, { is_active: false });
           await page.reload();
           await page.waitForURL('**/login');
-          await signIn(page, user.email, password);
+          await signIn(page, user.email, password, user.role.role_name);
           await page.getByText('Invalid email or password.', { exact: true }).waitFor();
         } finally { await context.close(); }
       });
