@@ -86,19 +86,141 @@ testing scoped workflows. Permit requests need an approved checklist.
    roles. Review infrastructure data separately. Keep migration and seed
    commands out of builds and starts. Grant the runtime role only required
    schema usage, table, sequence and function privileges.
-3. **Provisioning requires a separate approved change before launch.**
-   The existing bootstrap accepts only interactive development use without
-   arguments on the local gridwatch database. It verifies loopback DNS and
-   both PostgreSQL connection addresses, requires explicit confirmation
-   and hides password entry. Leave these checks intact. Do not tunnel,
-   spoof development mode, insert credentials manually or expose a web route.
-4. Have an authorized operator use a separately reviewed, one-time offline
-   CLI with short-lived access. Require a specific allowlisted Neon endpoint,
-   verified TLS, database and role checks, interactive target confirmation
-   and hidden password entry. Reuse the existing createFirstAdmin service
-   for validation, locking, first-account checks and hashing. Record operator,
-   target and resulting account ID without credentials. Verify sign-in and
-   revoke provisioning access. Keep the tool and its secrets off Render.
+3. Before opening the service to traffic, have an authorized operator
+   perform the one-time procedure below. Keep `npm run bootstrap:admin`
+   restricted to interactive local development on the loopback gridwatch
+   database. Its checks are unchanged.
+
+## One-time Neon Administrator provisioning
+
+Run from a trusted workstation using Bash, Node 24 and psql 18 with trusted
+system CAs. Start at the repository root after migrations and permission
+seeding. Never add these steps to Render, CI, application startup or a
+request handler. Keep temporary credentials out of files and shell history.
+Use a dedicated shell without tracing, session recording or inherited PG
+overrides. Keep the owner session available for immediate cleanup.
+
+### Verify the approved target
+
+Replace placeholders. Obtain the expected host and database independently
+from the approved change record. Copy the actual direct endpoint and
+database from the selected Neon branch. Use a lowercase database identifier
+and a nonsecret operator ID. The CLI accepts direct ep- hosts under
+aws.neon.tech or azure.neon.tech on port 5432. Pooler hosts are refused.
+
+```bash
+cd server
+set +x
+export PROVISION_OPERATOR='<operator-id>'
+export PROVISION_EXPECTED_HOST='<approved-direct-host>'
+export PROVISION_EXPECTED_DATABASE='<approved-database>'
+export DB_HOST='<actual-direct-host>'
+export DB_NAME='<actual-database>'
+export DB_PORT=5432 DB_SSL=true DB_USER=gridwatch_provisioner
+export PGSSLMODE=verify-full PGSSLROOTCERT=system
+unset PGOPTIONS PGPASSWORD DB_PASSWORD
+[[ "$DB_HOST" == "$PROVISION_EXPECTED_HOST" && "$DB_NAME" == "$PROVISION_EXPECTED_DATABASE" ]] || exit 1
+psql -X -W -v ON_ERROR_STOP=1 -h "$DB_HOST" -p 5432 -d "$DB_NAME" -U '<authorized-owner>'
+```
+
+In psql, inspect the connection, TLS and database before continuing.
+Use an owner with role administration and grant rights. Stop on any mismatch
+or pre-existing provisioner role. Investigate existing access before retrying.
+
+```sql
+\conninfo
+SELECT current_database(), current_user;
+SELECT rolname FROM pg_roles WHERE rolname = 'gridwatch_provisioner';
+```
+
+### Grant temporary access
+
+In the verified owner session run the following block. Use a fresh random
+database password from a password manager at the two hidden `\password`
+prompts. This credential is separate from the Administrator password.
+The transaction creates a dedicated role with a 30-minute password expiry.
+The narrow UPDATE grants allow PostgreSQL row locks used by the service.
+These grants still confer write access, so restrict the credential to the
+approved operator and revoke it immediately afterwards.
+
+```sql
+BEGIN;
+CREATE ROLE gridwatch_provisioner NOLOGIN NOINHERIT CONNECTION LIMIT 1;
+GRANT USAGE ON SCHEMA public TO gridwatch_provisioner;
+GRANT SELECT ON public.roles, public.role_permissions, public.permissions TO gridwatch_provisioner;
+GRANT UPDATE (created_at) ON public.roles, public.role_permissions TO gridwatch_provisioner;
+GRANT UPDATE (description) ON public.permissions TO gridwatch_provisioner;
+GRANT SELECT (role_id, user_id, account_status, is_active, created_at, updated_at),
+  INSERT ON public.users TO gridwatch_provisioner;
+SELECT format('GRANT CONNECT ON DATABASE %I TO gridwatch_provisioner', current_database()) \gexec
+\password gridwatch_provisioner
+SELECT format('ALTER ROLE gridwatch_provisioner LOGIN VALID UNTIL %L',
+              clock_timestamp() + interval '30 minutes') \gexec
+COMMIT;
+\q
+```
+
+### Run the CLI once
+
+In the same Bash shell, run the entire subshell. The temporary database
+password is read silently and leaves the environment when the subshell exits.
+The CLI checks explicit environment settings before application dotenv loading.
+
+```bash
+(
+  IFS= read -r -s -p 'Temporary database password: ' DB_PASSWORD || exit 1
+  printf '\n'
+  export DB_PASSWORD
+  npm run bootstrap:cloud-admin
+)
+```
+
+Check the displayed hostname, database and role against the approved target.
+Type the complete displayed `CREATE ADMIN ON <host>/<database> AS gridwatch_provisioner`
+phrase. Enter the full name, email and a unique Administrator password twice
+when prompted. All input is hidden. Use at least 15 characters and comply
+with the existing account policy. Never supply account details as arguments.
+The CLI verifies the authorized TLS socket, peer certificate, database,
+login and effective role on the same connection before and after prompting.
+It uses the existing first-Administrator transaction. Any existing
+Administrator, including an archived or disabled account, blocks creation.
+Retain the success event with the change record. It includes the self-reported
+operator ID, target, user ID and timestamp. Keep independent operator records.
+
+### Revoke access immediately, including after an interrupted attempt
+
+Reconnect as the owner to the same verified branch and database. Confirm
+the role belongs to this operation before revoking anything.
+
+```bash
+psql -X -W -v ON_ERROR_STOP=1 -h "$DB_HOST" -p 5432 -d "$DB_NAME" -U '<authorized-owner>'
+```
+
+```sql
+\conninfo
+ALTER ROLE gridwatch_provisioner NOLOGIN PASSWORD NULL;
+SELECT pg_terminate_backend(pid) FROM pg_stat_activity
+  WHERE usename = 'gridwatch_provisioner' AND pid <> pg_backend_pid();
+REVOKE ALL PRIVILEGES ON public.users, public.roles, public.role_permissions,
+  public.permissions FROM gridwatch_provisioner;
+REVOKE USAGE ON SCHEMA public FROM gridwatch_provisioner;
+SELECT format('REVOKE CONNECT ON DATABASE %I FROM gridwatch_provisioner', current_database()) \gexec
+DROP ROLE gridwatch_provisioner;
+SELECT rolname FROM pg_roles WHERE rolname = 'gridwatch_provisioner';
+\q
+```
+
+Require zero rows from the final query. If termination or removal fails,
+keep login disabled and have the database owner resolve remaining sessions
+or grants. Password expiry alone does not close existing sessions. Delete
+the temporary secret from the password manager and close the shell. Verify
+Administrator sign-in over HTTPS when the service is available. On an
+ambiguous failure, check account state before retrying. Never delete an
+existing Administrator to repeat this process.
+
+For reference see [Neon TLS](https://neon.com/docs/connect/connect-securely),
+[psql password prompts](https://www.postgresql.org/docs/current/app-psql.html)
+and [PostgreSQL connection verification](https://www.postgresql.org/docs/current/libpq-connect.html).
 
 ## Release checks
 

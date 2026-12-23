@@ -13,6 +13,7 @@
     "migration:revert": "typeorm migration:revert -d src/config/data-source.js",
     "migration:show": "typeorm migration:show -d src/config/data-source.js",
     "bootstrap:admin": "node src/database/bootstrap-admin.js",
+    "bootstrap:cloud-admin": "node src/database/bootstrap-cloud-admin.js",
     "seed:permissions": "node src/database/seeds/permissions.seed.js",
     "seed:roles": "node src/database/seeds/roles.seed.js",
     "seed:root-causes": "node src/database/seeds/root-cause-categories.seed.js",
