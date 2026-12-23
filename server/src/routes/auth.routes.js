@@ -11,7 +11,7 @@ const limit = rateLimit({
   limit: env.LOGIN_RATE_LIMIT,
   standardHeaders: 'draft-8',
   legacyHeaders: false,
-  // Express uses the socket address. Ignore untrusted forwarding headers.
+  // Express uses the socket address unless a verified proxy is configured.
   validate: { xForwardedForHeader: false, forwardedHeader: false },
   message: { success: false, message: 'Too many login attempts.', data: null },
 });

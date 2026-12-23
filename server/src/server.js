@@ -20,9 +20,9 @@ const closeDatabase = async () => {
 try {
   validateAuthConfig();
   await dataSource.initialize();
-  const server = app.listen(env.PORT);
+  const server = app.listen(env.PORT, env.NODE_ENV === 'production' ? '0.0.0.0' : undefined);
   await once(server, 'listening');
-  console.log(`GridWatch API running at http://localhost:${env.PORT}`);
+  console.log(`GridWatch listening on port ${env.PORT}`);
   console.log(`Environment: ${env.NODE_ENV}`);
 
   const stopMonitor = startMonitor();

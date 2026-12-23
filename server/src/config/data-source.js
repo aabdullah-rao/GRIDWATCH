@@ -9,6 +9,7 @@ const databaseDir = fileURLToPath(new URL('../database/', import.meta.url))
 export default new DataSource({
   type: 'postgres',
   host: env.DB_HOST,
+  ssl: env.DB_SSL ? { rejectUnauthorized: true } : false,
   port: env.DB_PORT,
   database: env.DB_NAME,
   username: env.DB_USER,

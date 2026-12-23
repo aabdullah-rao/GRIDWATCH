@@ -10,6 +10,8 @@ import maintenance from './routes/maintenance.routes.js';
 import inspections from './routes/inspection.routes.js';
 import workOrders from './routes/work-order.routes.js';
 import express from 'express';
+import { extname } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import cors from 'cors';
 import helmet from 'helmet';
 import morgan from 'morgan';
@@ -29,6 +31,7 @@ import errorHandler from './middleware/error.middleware.js';
 import { writeAudit } from './services/audit.service.js';
 
 const app = express();
+if (env.TRUST_ONE_PROXY) app.set('trust proxy', 1);
 if (env.AUDIT_REQUIRED) app.locals.employeeAudit = writeAudit;
 
 app.use(helmet());
@@ -72,6 +75,16 @@ app.use('/api/outages', createOutageRouter({
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true }));
 app.use('/api', healthRoutes);
+
+if (env.SERVE_CLIENT) {
+  const dist = fileURLToPath(new URL('../../client/dist/', import.meta.url));
+  app.use('/api', notFound);
+  app.use(express.static(dist, { redirect: false }));
+  app.get('/{*path}', (req, res, next) => {
+    if (extname(req.path) || !req.accepts('html')) return next();
+    res.sendFile('index.html', { root: dist });
+  });
+}
 
 app.use(notFound);
 app.use(errorHandler);
