@@ -13,7 +13,7 @@ import errorHandler from '../src/middleware/error.middleware.js';
 
 const database = 'gridwatch_migration_test';
 const origin = 'https://app.example.test';
-Object.assign(env, { FRONTEND_URL: origin, JWT_SECRET: randomBytes(32).toString('hex'),
+Object.assign(env, { AUDIT_REQUIRED: false, FRONTEND_URL: origin, JWT_SECRET: randomBytes(32).toString('hex'),
   JWT_ISSUER: 'test-api', JWT_AUDIENCE: 'test-client' });
 
 test('operation gates deny unknown operations and enforce the specific permission', () => {
@@ -34,7 +34,18 @@ test('operation gates deny unknown operations and enforce the specific permissio
     check({ user: { permissions: [key] } }, res, () => { passed = true; });
     assert.equal(passed, true);
   }
-  assert.equal(createOutageRouter().stack.length, 0);
+});
+
+test('unconfigured outage router exposes no endpoints and forwards unrelated errors', () => {
+  const { stack } = createOutageRouter();
+  assert.deepEqual(stack.filter(layer => layer.route), []);
+  assert.equal(stack.length, 1);
+  const [handler] = stack;
+  assert.equal(handler.handle.length, 4);
+  const error = new Error('unexpected');
+  let forwarded;
+  handler.handle(error, {}, {}, value => { forwarded = value; });
+  assert.equal(forwarded, error);
 });
 
 test('protected outage adapters share transaction, actor and approved scope', async t => {
